@@ -1,7 +1,9 @@
 export interface SimTrackerSnapshot {
   available: boolean
   root: HTMLElement | null
+  host: HTMLElement | null
   characterName: string | null
+  isClonataQolPreset: boolean
   signature: string | null
 }
 
@@ -33,6 +35,9 @@ const cleanCharacterName = (value: string | null | undefined): string | null => 
 }
 
 const isVisible = (element: HTMLElement): boolean => {
+  // A QOL-hidden source is still the authoritative tracker until SimTracker
+  // replaces it. Keep it observable so a popup close/reopen cannot lose it.
+  if (element.classList.contains('lqol-tracker-source-hidden')) return true
   if (element.hidden || element.getAttribute('aria-hidden') === 'true') return false
   const style = window.getComputedStyle(element)
   return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0
@@ -53,6 +58,18 @@ const getStructuredCharacterName = (root: HTMLElement): string | null => {
   return null
 }
 
+const getClonataQolCharacterName = (root: HTMLElement): string | null => {
+  const presetRoot = root.matches('[data-clonata-qol-tracker="true"]')
+    ? root
+    : root.querySelector<HTMLElement>('[data-clonata-qol-tracker="true"]')
+  if (!presetRoot) return null
+
+  const primaryCharacter = presetRoot.querySelector<HTMLElement>(
+    '[data-clonata-character-active="true"][data-clonata-character-name], [data-clonata-character-name]',
+  )
+  return cleanCharacterName(primaryCharacter?.getAttribute('data-clonata-character-name'))
+}
+
 const getHeadingCharacterName = (root: HTMLElement): string | null => {
   const headings = root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, [role="heading"]')
   for (const heading of headings) {
@@ -63,14 +80,14 @@ const getHeadingCharacterName = (root: HTMLElement): string | null => {
 }
 
 const resolveCharacterName = (root: HTMLElement): string | null =>
-  getStructuredCharacterName(root) ?? getHeadingCharacterName(root)
+  getClonataQolCharacterName(root) ?? getStructuredCharacterName(root) ?? getHeadingCharacterName(root)
 
 const findLatestTracker = (): HTMLElement | null => {
   // Current SimTracker wraps inline cards in this host. The remaining selectors
   // cover side-mounted cards and the imported Narrative Weave preset.
   const candidates = Array.from(
     document.querySelectorAll<HTMLElement>(
-      '.sst-message-tracker-host, .sst-side-tracker-root > #silly-sim-tracker-container, #silly-sim-tracker-container, .nw-tracker',
+      '.sst-message-tracker-host, .sst-side-tracker-root > #silly-sim-tracker-container, #silly-sim-tracker-container, .clonata-qol-tracker, .nw-tracker',
     ),
   ).filter(
     (element) =>
@@ -88,12 +105,21 @@ const findLatestTracker = (): HTMLElement | null => {
 const snapshotFor = (root: HTMLElement | null): SimTrackerSnapshot => ({
   available: root !== null,
   root,
+  host: root?.matches('.sst-message-tracker-host')
+    ? root
+    : root?.closest<HTMLElement>('.sst-message-tracker-host') ?? null,
   characterName: root ? resolveCharacterName(root) : null,
+  isClonataQolPreset: !!root &&
+    (root.matches('[data-clonata-qol-tracker="true"]') || !!root.querySelector('[data-clonata-qol-tracker="true"]')),
   signature: root ? root.innerHTML : null,
 })
 
 const snapshotsMatch = (a: SimTrackerSnapshot, b: SimTrackerSnapshot): boolean =>
-  a.root === b.root && a.characterName === b.characterName && a.signature === b.signature
+  a.root === b.root &&
+  a.host === b.host &&
+  a.characterName === b.characterName &&
+  a.isClonataQolPreset === b.isClonataQolPreset &&
+  a.signature === b.signature
 
 export const createSimTrackerBridge = (): SimTrackerBridge => {
   const listeners = new Set<(snapshot: SimTrackerSnapshot) => void>()

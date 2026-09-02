@@ -11,13 +11,12 @@ export const trackerUiStyles = `
     max-height: 65vh;
     overflow: auto;
     box-sizing: border-box;
-    padding: 18px;
+    padding: 12px;
     color: var(--lumiverse-text);
     background: var(--lumiverse-fill-subtle);
     border: 1px solid var(--lumiverse-border);
     border-radius: var(--lumiverse-radius);
-    box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
-    backdrop-filter: blur(16px);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
     pointer-events: auto;
   }
 
@@ -66,13 +65,22 @@ export const trackerUiStyles = `
   .lqol-tracker-content {
     width: 100%;
     max-width: 100%;
-    overflow-x: auto;
+    overflow-x: hidden;
     box-sizing: border-box;
   }
 
   .lqol-tracker-content > * {
     max-width: 100%;
     box-sizing: border-box;
+  }
+
+  .lqol-tracker-source-hidden {
+    display: none !important;
+  }
+
+  .lqol-tracker-content .clonata-qol-tracker {
+    width: 100%;
+    max-width: 100%;
   }
 
   @media (max-width: 600px) {

@@ -116,6 +116,7 @@ export const trackerUiModule: QoLModule = {
 
     let isOpen = false
     let trackerButton: HTMLButtonElement | null = null
+    let hiddenSourceHost: HTMLElement | null = null
     let mountFrame: number | null = null
     let positionFrame: number | null = null
 
@@ -132,15 +133,40 @@ export const trackerUiModule: QoLModule = {
       return clone
     }
 
+    const restoreHiddenSource = () => {
+      hiddenSourceHost?.classList.remove('lqol-tracker-source-hidden')
+      hiddenSourceHost = null
+    }
+
     const renderSnapshot = (snapshot: SimTrackerSnapshot) => {
+      restoreHiddenSource()
       if (!snapshot.root) {
+        title.hidden = false
         message.textContent = 'No SimTracker state available yet.'
         content.replaceChildren()
         return
       }
 
+      let clone: HTMLElement
+      try {
+        clone = sanitizeClone(snapshot.root)
+      } catch {
+        title.hidden = false
+        message.textContent = 'Tracker mirror could not be created.'
+        content.replaceChildren()
+        return
+      }
+
+      title.hidden = snapshot.isClonataQolPreset
       message.textContent = ''
-      content.replaceChildren(sanitizeClone(snapshot.root))
+      content.replaceChildren(clone)
+
+      // Hide only after the sanitized clone has been mounted. The SimTracker
+      // host remains in place and is restored before every source transition.
+      if (snapshot.host && clone.isConnected) {
+        snapshot.host.classList.add('lqol-tracker-source-hidden')
+        hiddenSourceHost = snapshot.host
+      }
     }
 
     const positionPanel = () => {
@@ -172,6 +198,7 @@ export const trackerUiModule: QoLModule = {
     }
 
     setOpen(false)
+    renderSnapshot(bridge.getSnapshot())
 
     const mountTrackerButton = () => {
       const extrasButton = findExtrasButton()
@@ -228,8 +255,8 @@ export const trackerUiModule: QoLModule = {
 
     const unsubscribeBridge = bridge.subscribe((snapshot) => {
       queueButtonMount()
+      renderSnapshot(snapshot)
       if (isOpen) {
-        renderSnapshot(snapshot)
         queuePosition()
       }
     })
@@ -257,6 +284,7 @@ export const trackerUiModule: QoLModule = {
       document.removeEventListener('click', onDocumentClick, true)
       window.removeEventListener('resize', queuePosition)
       window.removeEventListener('scroll', queuePosition, true)
+      restoreHiddenSource()
       trackerButton?.remove()
       content.replaceChildren()
       mount.destroy()
