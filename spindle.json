@@ -1,0 +1,11 @@
+{
+  "version": "0.1.0",
+  "name": "Lumiverse QoL",
+  "identifier": "lumiverse_qol",
+  "author": "Lumiverse QoL Contributors",
+  "github": "https://github.com/your-org/lumiverse-qol",
+  "homepage": "https://github.com/your-org/lumiverse-qol",
+  "description": "A modular collection of Lumiverse quality-of-life features.",
+  "permissions": ["app_manipulation"],
+  "entry_frontend": "dist/frontend.js"
+}
