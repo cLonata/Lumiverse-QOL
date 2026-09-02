@@ -14,19 +14,68 @@ const trackerIcon = '◇'
 const getAccessibleName = (element: Element) =>
   element.getAttribute('aria-label') ?? element.getAttribute('title') ?? ''
 
-const resolveActiveCharacterName = (): string => {
+const cleanDisplayName = (value: string | null | undefined): string | null => {
+  const name = value?.replace(/\s+/g, ' ').trim()
+  if (!name || name.length > 80) return null
+  if (/^(assistant|character|user|persona|message|chat|tracker|you|me|unknown)$/i.test(name)) return null
+  return name
+}
+
+const isVisible = (element: HTMLElement): boolean => {
+  if (element.hidden || element.getAttribute('aria-hidden') === 'true') return false
+  const style = window.getComputedStyle(element)
+  return style.display !== 'none' && style.visibility !== 'hidden'
+}
+
+export const resolveAccessibleChatName = (): string | null => {
   const chatLabel = Array.from(document.querySelectorAll('[aria-label], [title]'))
     .map(getAccessibleName)
     .find((label) => /^chat with .+/i.test(label))
-  const labelledName = chatLabel?.replace(/^chat with\s+/i, '').trim()
-
-  if (labelledName) return labelledName
-
-  const headerName = document.querySelector<HTMLElement>(
-    '[role="main"] header h1, main header h1, header h1',
-  )?.innerText.trim()
-  return headerName || 'Tracker'
+  return cleanDisplayName(chatLabel?.replace(/^chat with\s+/i, ''))
 }
+
+export const resolveHeaderCharacterName = (): string | null =>
+  cleanDisplayName(
+    document.querySelector<HTMLElement>('[role="main"] header h1, main header h1, header h1')?.innerText,
+  )
+
+const getMessageAuthorName = (message: HTMLElement): string | null => {
+  const metadataName = [
+    'data-author-name',
+    'data-message-author-name',
+    'data-character-name',
+    'data-sender-name',
+  ]
+    .map((attribute) => message.getAttribute(attribute))
+    .find((name) => cleanDisplayName(name))
+  const cleanMetadataName = cleanDisplayName(metadataName)
+  if (cleanMetadataName) return cleanMetadataName
+
+  // Lumiverse message cards expose the author avatar with displayName as its alt text.
+  return cleanDisplayName(message.querySelector<HTMLImageElement>('img[alt]')?.alt)
+}
+
+export const resolveMessageAuthorName = (): string | null => {
+  const messages = Array.from(
+    document.querySelectorAll<HTMLElement>(
+      '[data-component="MinimalMessage"][data-part="character"], [data-component="MinimalMessage"][data-part="streaming"]',
+    ),
+  )
+
+  for (const message of messages.reverse()) {
+    if (!isVisible(message)) continue
+    const authorName = getMessageAuthorName(message)
+    if (authorName) return authorName
+  }
+
+  return null
+}
+
+export const resolveActiveCharacterName = (): string =>
+  resolveAccessibleChatName() ??
+  resolveHeaderCharacterName() ??
+  resolveMessageAuthorName() ??
+  'Tracker'
 
 const findExtrasButton = (): HTMLButtonElement | null => {
   const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))

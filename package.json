@@ -1,6 +1,6 @@
 {
   "name": "lumiverse-qol",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "scripts": {
     "build": "bun build src/frontend.ts --outfile dist/frontend.js --target browser",
