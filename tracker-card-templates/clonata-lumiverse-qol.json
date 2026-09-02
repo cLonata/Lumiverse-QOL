@@ -1,5 +1,6 @@
 {
-  "templateName": "cLonata QOL",
+  "id": "clonata-lumiverse-qol",
+  "templateName": "cLonata Lumiverse QOL",
   "templateAuthor": "cLonata",
   "trackerDesc": "A narrative relationship and plot momentum tracker for up to four NPCs plus a separate world and story state.",
   "templatePosition": "BOTTOM",

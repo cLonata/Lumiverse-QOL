@@ -21,11 +21,22 @@ Adds a quick-toolbar button that mirrors the newest rendered Silly Sim Tracker
 card for the active chat. Once the mirror is mounted, its matching inline host
 is presentation-hidden without being removed or reparented.
 
-v0.1.4 provides an owned `cLonata QOL` preset. Its install button downloads
-the preset and opens SimTracker's native import control; SimTracker then
-assigns its own ID, selects it, and persists the selection.
+v0.1.8 provisions the owned `cLonata Lumiverse QOL` revision 3 preset when
+the Silly Sim Tracker settings surface first mounts. Lumiverse QoL temporarily
+intercepts only the hidden JSON picker created by Lumiverse's own
+`ctx.uploads.pickFile()` call, supplies the bundled JSON as a `File`, and
+clicks SimTracker's native **Import Preset** control. SimTracker parses,
+persists, and selects the preset itself.
 
-`cLonata QOL` only needs to be imported once through Silly Sim Tracker's
-**Import Preset** control; SimTracker persists the imported preset. During
-development, re-import the bundled revision when the preset changes (revision
-2 does not replace revision 1 automatically).
+```
+Silly Sim Tracker (upstream, untouched)
+↑ native Import Preset path
+↑ Lumiverse QoL provisioning bridge
+↑ bundled cLonata Lumiverse QOL preset
+```
+
+Lumiverse-QOL does **not** modify the Silly Sim Tracker repository, installed
+source files, or private storage. Current upstream SimTracker assigns a fresh
+timestamped ID and appends every imported preset, so automatic upgrades are
+intentionally disabled until it offers a native replacement API. The fallback
+button downloads the bundled JSON and opens SimTracker's normal picker.
