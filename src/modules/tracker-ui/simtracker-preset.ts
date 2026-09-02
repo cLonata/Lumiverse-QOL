@@ -8,7 +8,7 @@ const TEMPLATE_SELECTOR = '#sst-lumi-template'
 const PRESET_NAME = 'cLonata Lumiverse QOL'
 const PRESET_AUTHOR = 'cLonata'
 const PRESET_ID = 'clonata-lumiverse-qol'
-const PRESET_REVISION = 3
+const PRESET_REVISION = 4
 const PICKER_WINDOW_MS = 3_000
 
 export type PresetProvisionStatus = 'ready' | 'installed' | 'upgrade-needed' | 'manual-import-required' | 'simtracker-unavailable' | 'error'
@@ -127,7 +127,7 @@ export const simTrackerPresetModule: QoLModule = {
           simTrackerPresetName: PRESET_NAME,
           simTrackerPresetRevision: PRESET_REVISION,
           simTrackerTemplateId: option.value,
-          provisionedByQolVersion: '0.1.8',
+          provisionedByQolVersion: '0.1.9',
         },
       })
       if (!loggedReady) {

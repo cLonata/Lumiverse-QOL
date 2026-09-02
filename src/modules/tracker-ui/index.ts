@@ -11,6 +11,17 @@ type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
 }
 
 const trackerIcon = '◇'
+const DEBUG_GLOBAL = '__LUMIVERSE_QOL_DEBUG__'
+
+type TrackerDebugSnapshot = {
+  characterName: string | null
+  isClonataQolPreset: boolean
+  sourceTrackerId: string | null
+  sourceConnected: boolean
+  hidden: boolean
+  rawAvailable: boolean
+  presetRevision: number
+}
 
 const getAccessibleName = (element: Element) =>
   element.getAttribute('aria-label') ?? element.getAttribute('title') ?? ''
@@ -129,6 +140,83 @@ export const trackerUiModule: QoLModule = {
     let hiddenSourceHost: HTMLElement | null = null
     let mountFrame: number | null = null
     let positionFrame: number | null = null
+    let lastCapturedRoot: HTMLElement | null = null
+    let lastCapturedSignature: string | null = null
+
+    const getRaw = (): string | null => content.querySelector<HTMLElement>('.clonata-qol-raw-pre')?.textContent ?? null
+    const copyRaw = async (raw: string): Promise<boolean> => {
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(raw)
+          return true
+        }
+      } catch {
+        // Fall back to the legacy selection path below.
+      }
+
+      const textarea = document.createElement('textarea')
+      textarea.value = raw
+      textarea.setAttribute('readonly', '')
+      textarea.style.position = 'fixed'
+      textarea.style.opacity = '0'
+      document.body.appendChild(textarea)
+      textarea.select()
+      const copied = document.execCommand('copy')
+      textarea.remove()
+      return copied
+    }
+
+    const addRawCopyButtons = (root: HTMLElement) => {
+      root.querySelectorAll<HTMLElement>('.clonata-qol-raw').forEach((rawSection) => {
+        const summary = rawSection.querySelector('summary')
+        if (!summary || summary.querySelector('.clonata-qol-raw-copy')) return
+
+        const button = document.createElement('button')
+        button.type = 'button'
+        button.className = 'clonata-qol-raw-copy'
+        button.textContent = 'Copy'
+        button.addEventListener('click', async (event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          const raw = rawSection.querySelector<HTMLElement>('.clonata-qol-raw-pre')?.textContent
+          if (raw === null || raw === undefined) return
+          if (await copyRaw(raw)) {
+            button.textContent = 'Copied'
+            window.setTimeout(() => {
+              if (button.isConnected) button.textContent = 'Copy'
+            }, 1_500)
+          }
+        })
+        summary.appendChild(button)
+      })
+    }
+
+    const debug = {
+      getTrackerRaw: getRaw,
+      getTrackerParsed: (): unknown | null => {
+        const raw = getRaw()
+        if (raw === null) return null
+        try {
+          return JSON.parse(raw)
+        } catch {
+          return null
+        }
+      },
+      getTrackerSnapshot: (): TrackerDebugSnapshot => {
+        const snapshot = bridge.getSnapshot()
+        return {
+          characterName: snapshot.characterName,
+          isClonataQolPreset: snapshot.isClonataQolPreset,
+          sourceTrackerId: snapshot.root?.getAttribute('data-sst-tracker-id') || snapshot.root?.getAttribute('data-tracker-id') || snapshot.root?.id || snapshot.host?.id || null,
+          sourceConnected: snapshot.root?.isConnected ?? false,
+          hidden: snapshot.host?.classList.contains('lqol-tracker-source-hidden') ?? false,
+          rawAvailable: getRaw() !== null,
+          presetRevision: 4,
+        }
+      },
+    }
+    const debugWindow = window as typeof window & { [DEBUG_GLOBAL]?: typeof debug }
+    debugWindow[DEBUG_GLOBAL] = debug
 
     const sanitizeClone = (root: HTMLElement): HTMLElement => {
       const clone = root.cloneNode(true) as HTMLElement
@@ -150,6 +238,10 @@ export const trackerUiModule: QoLModule = {
 
     const renderSnapshot = (snapshot: SimTrackerSnapshot) => {
       restoreHiddenSource()
+      if (!snapshot.isClonataQolPreset) {
+        lastCapturedRoot = null
+        lastCapturedSignature = null
+      }
       if (!snapshot.root) {
         title.hidden = false
         message.textContent = 'No SimTracker state available yet.'
@@ -170,6 +262,15 @@ export const trackerUiModule: QoLModule = {
       title.hidden = snapshot.isClonataQolPreset
       message.textContent = ''
       content.replaceChildren(clone)
+      addRawCopyButtons(clone)
+
+      if (snapshot.isClonataQolPreset && snapshot.signature && (snapshot.root !== lastCapturedRoot || snapshot.signature !== lastCapturedSignature)) {
+        lastCapturedRoot = snapshot.root
+        lastCapturedSignature = snapshot.signature
+        const characterName = snapshot.characterName ?? 'Tracker'
+        const time = clone.querySelector<HTMLElement>('.clonata-qol-time')?.innerText?.trim() || 'Unknown time'
+        console.info(`[Lumiverse QoL] Tracker captured: ${characterName} @ ${time}`)
+      }
 
       // Hide only after the sanitized clone has been mounted. The SimTracker
       // host remains in place and is restored before every source transition.
@@ -299,6 +400,7 @@ export const trackerUiModule: QoLModule = {
       content.removeEventListener('toggle', queuePosition, true)
       window.removeEventListener('resize', queuePosition)
       window.removeEventListener('scroll', queuePosition, true)
+      if (debugWindow[DEBUG_GLOBAL] === debug) delete debugWindow[DEBUG_GLOBAL]
       restoreHiddenSource()
       trackerButton?.remove()
       content.replaceChildren()

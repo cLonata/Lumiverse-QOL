@@ -19,6 +19,6 @@ spindle.onFrontendMessage(async (payload: unknown, userId: string) => {
   }
   if (message.type !== 'simtracker_preset_provisioned' || !message.record || typeof message.record !== 'object') return
   const record = message.record as ProvisionRecord
-  if (record.simTrackerPresetName !== 'cLonata Lumiverse QOL' || record.simTrackerPresetRevision !== 3 || typeof record.simTrackerTemplateId !== 'string' || typeof record.provisionedByQolVersion !== 'string') return
+  if (record.simTrackerPresetName !== 'cLonata Lumiverse QOL' || record.simTrackerPresetRevision !== 4 || typeof record.simTrackerTemplateId !== 'string' || typeof record.provisionedByQolVersion !== 'string') return
   await spindle.userStorage.setJson(PROVISION_RECORD_PATH, record, { userId, indent: 2 })
 })

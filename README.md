@@ -21,7 +21,7 @@ Adds a quick-toolbar button that mirrors the newest rendered Silly Sim Tracker
 card for the active chat. Once the mirror is mounted, its matching inline host
 is presentation-hidden without being removed or reparented.
 
-v0.1.8 provisions the owned `cLonata Lumiverse QOL` revision 3 preset when
+v0.1.9 provisions the owned `cLonata Lumiverse QOL` revision 4 preset when
 the Silly Sim Tracker settings surface first mounts. Lumiverse QoL temporarily
 intercepts only the hidden JSON picker created by Lumiverse's own
 `ctx.uploads.pickFile()` call, supplies the bundled JSON as a `File`, and
@@ -40,3 +40,14 @@ source files, or private storage. Current upstream SimTracker assigns a fresh
 timestamped ID and appends every imported preset, so automatic upgrades are
 intentionally disabled until it offers a native replacement API. The fallback
 button downloads the bundled JSON and opens SimTracker's normal picker.
+
+The tracker’s collapsed **Raw Data** section shows the parsed tracker payload:
+the complete `TrackerData` object SimTracker gives its Handlebars renderer as
+`fallbackRaw` (`JSON.stringify(data, null, 2)`). It is not the literal,
+pre-parse secondary-LLM response. The current payload can also be inspected
+through `window.__LUMIVERSE_QOL_DEBUG__` with `getTrackerRaw()`,
+`getTrackerParsed()`, and `getTrackerSnapshot()`.
+
+Lumiverse-QOL has no supported public cross-extension interface for
+SimTracker’s literal pre-parse `entry.payload`; it does not access SimTracker’s
+private backend channel or storage.
