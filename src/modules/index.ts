@@ -1,4 +1,5 @@
 import type { QoLModule } from '../shared/module'
+import { simTrackerPresetModule } from './tracker-ui/simtracker-preset'
 import { trackerUiModule } from './tracker-ui'
 
-export const modules: QoLModule[] = [trackerUiModule]
+export const modules: QoLModule[] = [simTrackerPresetModule, trackerUiModule]

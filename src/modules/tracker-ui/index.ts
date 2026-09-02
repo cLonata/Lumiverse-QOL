@@ -4,6 +4,7 @@ import type {
   SpindleAppMountOptions,
 } from 'lumiverse-spindle-types'
 import { trackerUiStyles } from './styles'
+import { createSimTrackerBridge, type SimTrackerSnapshot } from './simtracker-bridge'
 
 type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
   position: 'app-overlay'
@@ -71,7 +72,8 @@ export const resolveMessageAuthorName = (): string | null => {
   return null
 }
 
-export const resolveActiveCharacterName = (): string =>
+export const resolveActiveCharacterName = (simTrackerCharacterName: string | null = null): string =>
+  simTrackerCharacterName ??
   resolveAccessibleChatName() ??
   resolveHeaderCharacterName() ??
   resolveMessageAuthorName() ??
@@ -100,20 +102,46 @@ export const trackerUiModule: QoLModule = {
     const panel = document.createElement('section')
     const title = document.createElement('h2')
     const message = document.createElement('p')
+    const content = document.createElement('div')
+    const bridge = createSimTrackerBridge()
 
     panel.className = 'lqol-tracker-panel'
     panel.setAttribute('aria-label', 'Tracker')
     title.className = 'lqol-tracker-title'
     title.textContent = 'Tracker'
     message.className = 'lqol-tracker-message'
-    message.textContent = 'Tracker integration is not connected yet.'
-    panel.append(title, message)
+    content.className = 'lqol-tracker-content'
+    panel.append(title, message, content)
     mount.root.appendChild(panel)
 
     let isOpen = false
     let trackerButton: HTMLButtonElement | null = null
     let mountFrame: number | null = null
     let positionFrame: number | null = null
+
+    const sanitizeClone = (root: HTMLElement): HTMLElement => {
+      const clone = root.cloneNode(true) as HTMLElement
+      clone.dataset.lqolTrackerMirror = 'true'
+      clone.querySelectorAll('script').forEach((script) => script.remove())
+      ;[clone, ...clone.querySelectorAll<HTMLElement>('*')].forEach((element) => {
+        element.removeAttribute('id')
+        Array.from(element.attributes).forEach((attribute) => {
+          if (attribute.name.toLowerCase().startsWith('on')) element.removeAttribute(attribute.name)
+        })
+      })
+      return clone
+    }
+
+    const renderSnapshot = (snapshot: SimTrackerSnapshot) => {
+      if (!snapshot.root) {
+        message.textContent = 'No SimTracker state available yet.'
+        content.replaceChildren()
+        return
+      }
+
+      message.textContent = ''
+      content.replaceChildren(sanitizeClone(snapshot.root))
+    }
 
     const positionPanel = () => {
       if (!isOpen || !trackerButton?.isConnected) return
@@ -137,7 +165,10 @@ export const trackerUiModule: QoLModule = {
       mount.setVisible(open)
       trackerButton?.classList.toggle('lqol-tracker-button--active', open)
       trackerButton?.setAttribute('aria-pressed', String(open))
-      if (open) queuePosition()
+      if (open) {
+        renderSnapshot(bridge.getSnapshot())
+        queuePosition()
+      }
     }
 
     setOpen(false)
@@ -163,7 +194,7 @@ export const trackerUiModule: QoLModule = {
       }
 
       const label = trackerButton.querySelector('.lqol-tracker-button-label')
-      const characterName = resolveActiveCharacterName()
+      const characterName = resolveActiveCharacterName(bridge.getSnapshot().characterName)
       if (label && label.textContent !== characterName) label.textContent = characterName
 
       if (trackerButton.previousElementSibling !== extrasButton) {
@@ -195,6 +226,14 @@ export const trackerUiModule: QoLModule = {
     observer.observe(document.documentElement, { childList: true, subtree: true })
     queueButtonMount()
 
+    const unsubscribeBridge = bridge.subscribe((snapshot) => {
+      queueButtonMount()
+      if (isOpen) {
+        renderSnapshot(snapshot)
+        queuePosition()
+      }
+    })
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
@@ -210,6 +249,8 @@ export const trackerUiModule: QoLModule = {
 
     return () => {
       observer.disconnect()
+      unsubscribeBridge()
+      bridge.destroy()
       if (mountFrame !== null) cancelAnimationFrame(mountFrame)
       if (positionFrame !== null) cancelAnimationFrame(positionFrame)
       document.removeEventListener('keydown', onKeyDown)
@@ -217,6 +258,7 @@ export const trackerUiModule: QoLModule = {
       window.removeEventListener('resize', queuePosition)
       window.removeEventListener('scroll', queuePosition, true)
       trackerButton?.remove()
+      content.replaceChildren()
       mount.destroy()
       removeStyles()
     }

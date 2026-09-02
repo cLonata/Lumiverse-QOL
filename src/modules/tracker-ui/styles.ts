@@ -63,6 +63,18 @@ export const trackerUiStyles = `
     font-size: 13px;
   }
 
+  .lqol-tracker-content {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
+    box-sizing: border-box;
+  }
+
+  .lqol-tracker-content > * {
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+
   @media (max-width: 600px) {
     .lqol-tracker-button {
       padding: 0 8px;
