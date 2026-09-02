@@ -2,8 +2,6 @@ import type { QoLModule } from '../../shared/module'
 import type {
   SpindleAppMountHandle,
   SpindleAppMountOptions,
-  SpindleInputBarActionHandle,
-  SpindleInputBarActionOptions,
 } from 'lumiverse-spindle-types'
 import { trackerUiStyles } from './styles'
 
@@ -11,17 +9,33 @@ type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
   position: 'app-overlay'
 }
 
-type TrackerInputBarActionOptions = SpindleInputBarActionOptions & {
-  tooltip: string
-  placement: 'quick_toolbar'
+const trackerIcon = '◇'
+
+const getAccessibleName = (element: Element) =>
+  element.getAttribute('aria-label') ?? element.getAttribute('title') ?? ''
+
+const resolveActiveCharacterName = (): string => {
+  const chatLabel = Array.from(document.querySelectorAll('[aria-label], [title]'))
+    .map(getAccessibleName)
+    .find((label) => /^chat with .+/i.test(label))
+  const labelledName = chatLabel?.replace(/^chat with\s+/i, '').trim()
+
+  if (labelledName) return labelledName
+
+  const headerName = document.querySelector<HTMLElement>(
+    '[role="main"] header h1, main header h1, header h1',
+  )?.innerText.trim()
+  return headerName || 'Tracker'
 }
 
-const trackerIcon = `
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-    <path d="M4 6h16v12H4z" />
-    <path d="M7 15l3-3 2 2 4-5" />
-  </svg>
-`
+const findExtrasButton = (): HTMLButtonElement | null => {
+  const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('button'))
+  return (
+    buttons.find((button) => button.title === 'Extras') ??
+    buttons.find((button) => getAccessibleName(button) === 'Extras') ??
+    null
+  )
+}
 
 export const trackerUiModule: QoLModule = {
   setup(ctx) {
@@ -48,39 +62,112 @@ export const trackerUiModule: QoLModule = {
     mount.root.appendChild(panel)
 
     let isOpen = false
+    let trackerButton: HTMLButtonElement | null = null
+    let mountFrame: number | null = null
+    let positionFrame: number | null = null
+
+    const positionPanel = () => {
+      if (!isOpen || !trackerButton?.isConnected) return
+
+      const margin = 16
+      const buttonRect = trackerButton.getBoundingClientRect()
+      const isMobile = window.innerWidth <= 600
+      const width = Math.min(isMobile ? window.innerWidth - margin * 2 : 440, window.innerWidth - margin * 2)
+
+      panel.style.width = `${Math.max(0, width)}px`
+      const panelHeight = Math.min(panel.getBoundingClientRect().height, window.innerHeight * 0.65)
+      const left = Math.max(margin, Math.min(buttonRect.right - width, window.innerWidth - width - margin))
+      const top = Math.max(margin, Math.min(buttonRect.top - panelHeight - 8, window.innerHeight - panelHeight - margin))
+
+      panel.style.left = `${left}px`
+      panel.style.top = `${top}px`
+    }
+
     const setOpen = (open: boolean) => {
       isOpen = open
       mount.setVisible(open)
+      trackerButton?.classList.toggle('lqol-tracker-button--active', open)
+      trackerButton?.setAttribute('aria-pressed', String(open))
+      if (open) queuePosition()
     }
 
     setOpen(false)
 
-    const registerInputBarAction = ctx.ui.registerInputBarAction as unknown as (
-      options: TrackerInputBarActionOptions,
-    ) => SpindleInputBarActionHandle
-    const action = registerInputBarAction({
-      id: 'tracker-ui',
-      label: 'Tracker',
-      tooltip: 'Open tracker',
-      placement: 'quick_toolbar',
-      iconSvg: trackerIcon,
-    })
-    const removeActionListener = action.onClick(() => setOpen(!isOpen))
+    const mountTrackerButton = () => {
+      const extrasButton = findExtrasButton()
+      if (!extrasButton?.parentElement) return
+
+      const buttons = document.querySelectorAll<HTMLButtonElement>('[data-lqol-tracker-button]')
+      buttons.forEach((button) => {
+        if (button !== trackerButton) button.remove()
+      })
+
+      if (!trackerButton) {
+        trackerButton = document.createElement('button')
+        trackerButton.type = 'button'
+        trackerButton.className = 'lqol-tracker-button'
+        trackerButton.dataset.lqolTrackerButton = 'true'
+        trackerButton.setAttribute('aria-label', 'Open tracker')
+        trackerButton.setAttribute('aria-pressed', 'false')
+        trackerButton.addEventListener('click', () => setOpen(!isOpen))
+        trackerButton.innerHTML = `<span class="lqol-tracker-button-icon" aria-hidden="true">${trackerIcon}</span><span class="lqol-tracker-button-label"></span>`
+      }
+
+      const label = trackerButton.querySelector('.lqol-tracker-button-label')
+      const characterName = resolveActiveCharacterName()
+      if (label && label.textContent !== characterName) label.textContent = characterName
+
+      if (trackerButton.previousElementSibling !== extrasButton) {
+        extrasButton.insertAdjacentElement('afterend', trackerButton)
+      }
+
+      trackerButton.classList.toggle('lqol-tracker-button--active', isOpen)
+      trackerButton.setAttribute('aria-pressed', String(isOpen))
+      positionPanel()
+    }
+
+    const queueButtonMount = () => {
+      if (mountFrame !== null) return
+      mountFrame = requestAnimationFrame(() => {
+        mountFrame = null
+        mountTrackerButton()
+      })
+    }
+
+    const queuePosition = () => {
+      if (positionFrame !== null) return
+      positionFrame = requestAnimationFrame(() => {
+        positionFrame = null
+        positionPanel()
+      })
+    }
+
+    const observer = new MutationObserver(queueButtonMount)
+    observer.observe(document.documentElement, { childList: true, subtree: true })
+    queueButtonMount()
+
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
     }
-    const onOverlayClick = (event: MouseEvent) => {
-      if (event.target === mount.root) setOpen(false)
+    const onDocumentClick = (event: MouseEvent) => {
+      const target = event.target as Node | null
+      if (isOpen && target && !panel.contains(target) && !trackerButton?.contains(target)) setOpen(false)
     }
 
     document.addEventListener('keydown', onKeyDown)
-    mount.root.addEventListener('click', onOverlayClick)
+    document.addEventListener('click', onDocumentClick, true)
+    window.addEventListener('resize', queuePosition)
+    window.addEventListener('scroll', queuePosition, true)
 
     return () => {
+      observer.disconnect()
+      if (mountFrame !== null) cancelAnimationFrame(mountFrame)
+      if (positionFrame !== null) cancelAnimationFrame(positionFrame)
       document.removeEventListener('keydown', onKeyDown)
-      mount.root.removeEventListener('click', onOverlayClick)
-      removeActionListener()
-      action.destroy()
+      document.removeEventListener('click', onDocumentClick, true)
+      window.removeEventListener('resize', queuePosition)
+      window.removeEventListener('scroll', queuePosition, true)
+      trackerButton?.remove()
       mount.destroy()
       removeStyles()
     }

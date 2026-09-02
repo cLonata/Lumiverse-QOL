@@ -3,13 +3,11 @@ export const trackerUiStyles = `
     position: fixed;
     inset: 0;
     z-index: 90;
+    pointer-events: none;
   }
 
   .lqol-tracker-panel {
     position: fixed;
-    right: 20px;
-    bottom: 80px;
-    width: min(440px, calc(100vw - 32px));
     max-height: 65vh;
     overflow: auto;
     box-sizing: border-box;
@@ -20,6 +18,38 @@ export const trackerUiStyles = `
     border-radius: var(--lumiverse-radius);
     box-shadow: 0 12px 32px rgb(0 0 0 / 18%);
     backdrop-filter: blur(16px);
+    pointer-events: auto;
+  }
+
+  .lqol-tracker-button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-height: 32px;
+    padding: 0 10px;
+    color: var(--lumiverse-text);
+    font: inherit;
+    font-size: 13px;
+    line-height: 1;
+    background: var(--lumiverse-fill-subtle);
+    border: 1px solid var(--lumiverse-border);
+    border-radius: var(--lumiverse-radius);
+    cursor: pointer;
+  }
+
+  .lqol-tracker-button:hover,
+  .lqol-tracker-button--active {
+    background: var(--lumiverse-fill, var(--lumiverse-fill-subtle));
+  }
+
+  .lqol-tracker-button:active {
+    transform: translateY(1px);
+  }
+
+  .lqol-tracker-button-icon {
+    color: var(--lumiverse-text-dim);
+    font-size: 16px;
+    line-height: 1;
   }
 
   .lqol-tracker-title {
@@ -34,10 +64,8 @@ export const trackerUiStyles = `
   }
 
   @media (max-width: 600px) {
-    .lqol-tracker-panel {
-      right: 16px;
-      bottom: 72px;
-      width: calc(100vw - 32px);
+    .lqol-tracker-button {
+      padding: 0 8px;
     }
   }
 `
