@@ -35,10 +35,20 @@ export const resolveAccessibleChatName = (): string | null => {
   return cleanDisplayName(chatLabel?.replace(/^chat with\s+/i, ''))
 }
 
-export const resolveHeaderCharacterName = (): string | null =>
-  cleanDisplayName(
-    document.querySelector<HTMLElement>('[role="main"] header h1, main header h1, header h1')?.innerText,
-  )
+export const resolveHeaderCharacterName = (): string | null => {
+  const nativeHeaders = document.querySelectorAll<HTMLElement>('[role="main"] > header h1, main > header h1')
+  for (const header of nativeHeaders) {
+    if (
+      !header.closest(
+        '.sst-message-tracker-host, #silly-sim-tracker-container, .clonata-qol-tracker, .nw-tracker, .lqol-tracker-content, .lqol-tracker-panel',
+      )
+    ) {
+      const name = cleanDisplayName(header.innerText)
+      if (name) return name
+    }
+  }
+  return null
+}
 
 const getMessageAuthorName = (message: HTMLElement): string | null => {
   const metadataName = [
@@ -178,12 +188,15 @@ export const trackerUiModule: QoLModule = {
       const width = Math.min(isMobile ? window.innerWidth - margin * 2 : 440, window.innerWidth - margin * 2)
 
       panel.style.width = `${Math.max(0, width)}px`
-      const panelHeight = Math.min(panel.getBoundingClientRect().height, window.innerHeight * 0.65)
       const left = Math.max(margin, Math.min(buttonRect.right - width, window.innerWidth - width - margin))
-      const top = Math.max(margin, Math.min(buttonRect.top - panelHeight - 8, window.innerHeight - panelHeight - margin))
+      const gap = 8
+      const availableAbove = Math.max(0, buttonRect.top - margin - gap)
+      const maxHeight = Math.min(window.innerHeight * 0.65, availableAbove)
 
       panel.style.left = `${left}px`
-      panel.style.top = `${top}px`
+      panel.style.top = 'auto'
+      panel.style.bottom = `${window.innerHeight - buttonRect.top + gap}px`
+      panel.style.maxHeight = `${maxHeight}px`
     }
 
     const setOpen = (open: boolean) => {
@@ -271,6 +284,7 @@ export const trackerUiModule: QoLModule = {
 
     document.addEventListener('keydown', onKeyDown)
     document.addEventListener('click', onDocumentClick, true)
+    content.addEventListener('toggle', queuePosition, true)
     window.addEventListener('resize', queuePosition)
     window.addEventListener('scroll', queuePosition, true)
 
@@ -282,6 +296,7 @@ export const trackerUiModule: QoLModule = {
       if (positionFrame !== null) cancelAnimationFrame(positionFrame)
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('click', onDocumentClick, true)
+      content.removeEventListener('toggle', queuePosition, true)
       window.removeEventListener('resize', queuePosition)
       window.removeEventListener('scroll', queuePosition, true)
       restoreHiddenSource()

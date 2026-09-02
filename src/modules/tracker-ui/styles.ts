@@ -13,11 +13,35 @@ export const trackerUiStyles = `
     box-sizing: border-box;
     padding: 12px;
     color: var(--lumiverse-text);
-    background: var(--lumiverse-fill-subtle);
+    background: var(--lumiverse-bg-elevated);
     border: 1px solid var(--lumiverse-border);
     border-radius: var(--lumiverse-radius);
-    box-shadow: 0 8px 24px rgb(0 0 0 / 14%);
+    box-shadow: var(--lumiverse-shadow, 0 8px 24px rgb(0 0 0 / 14%));
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     pointer-events: auto;
+  }
+
+  [data-glass] .lqol-tracker-panel {
+    background:
+      radial-gradient(
+        120% 85% at 50% -30%,
+        color-mix(in srgb, var(--lumiverse-primary-020) 45%, transparent),
+        transparent 58%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--lumiverse-text) 6%, transparent),
+        transparent 70%
+      ),
+      linear-gradient(
+        180deg,
+        color-mix(in srgb, var(--lcs-glass-bg) 78%, var(--lumiverse-bg-elevated) 22%),
+        color-mix(in srgb, var(--lcs-glass-bg) 70%, var(--lumiverse-bg) 30%)
+      );
+    border-color: var(--lcs-glass-border);
+    backdrop-filter: blur(var(--lcs-glass-blur));
+    -webkit-backdrop-filter: blur(var(--lcs-glass-blur));
   }
 
   .lqol-tracker-button {

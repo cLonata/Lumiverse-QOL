@@ -64,16 +64,38 @@ const getClonataQolCharacterName = (root: HTMLElement): string | null => {
     : root.querySelector<HTMLElement>('[data-clonata-qol-tracker="true"]')
   if (!presetRoot) return null
 
-  const primaryCharacter = presetRoot.querySelector<HTMLElement>(
-    '[data-clonata-character-active="true"][data-clonata-character-name], [data-clonata-character-name]',
+  const characters = Array.from(presetRoot.querySelectorAll<HTMLElement>('[data-clonata-character="true"]'))
+  const activeCharacters = characters.filter(
+    (character) => character.getAttribute('data-clonata-character-active') === 'true',
   )
-  return cleanCharacterName(primaryCharacter?.getAttribute('data-clonata-character-name'))
+
+  for (const character of activeCharacters) {
+    const name = cleanCharacterName(character.getAttribute('data-clonata-character-name'))
+    if (name) return name
+  }
+
+  for (const character of characters) {
+    const name = cleanCharacterName(character.getAttribute('data-clonata-character-name'))
+    if (name) return name
+  }
+
+  for (const character of [...activeCharacters, ...characters]) {
+    // The preset contract is authoritative. If its name attribute is absent,
+    // only inspect the heading belonging to that same character card.
+    const headingName = cleanCharacterName(character.querySelector<HTMLElement>('.clonata-qol-name')?.innerText)
+    if (headingName) return headingName
+  }
+
+  return null
 }
 
 const getHeadingCharacterName = (root: HTMLElement): string | null => {
-  const headings = root.querySelectorAll<HTMLElement>('h1, h2, h3, h4, h5, h6, [role="heading"]')
-  for (const heading of headings) {
-    const name = cleanCharacterName(heading.innerText || heading.textContent)
+  const characterSections = root.querySelectorAll<HTMLElement>(
+    '.sim-tracker-card[data-character], [data-character-name], [data-sst-character-name]',
+  )
+  for (const section of characterSections) {
+    const heading = section.querySelector<HTMLElement>('h1, h2, h3, h4, h5, h6, [role="heading"]')
+    const name = cleanCharacterName(heading?.innerText || heading?.textContent)
     if (name) return name
   }
   return null
@@ -142,7 +164,19 @@ export const createSimTrackerBridge = (): SimTrackerBridge => {
   const observer = new MutationObserver(queueRefresh)
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'hidden', 'aria-hidden', 'data-character', 'data-character-name'],
+    attributeFilter: [
+      'class',
+      'hidden',
+      'aria-hidden',
+      'data-character',
+      'data-character-name',
+      'data-sst-character-name',
+      'data-clonata-qol-tracker',
+      'data-clonata-character',
+      'data-clonata-character-name',
+      'data-clonata-character-active',
+      'data-clonata-qol-revision',
+    ],
     childList: true,
     characterData: true,
     subtree: true,
