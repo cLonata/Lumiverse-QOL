@@ -35,9 +35,13 @@ const cleanCharacterName = (value: string | null | undefined): string | null => 
 }
 
 const isVisible = (element: HTMLElement): boolean => {
-  // A QOL-hidden source is still the authoritative tracker until SimTracker
-  // replaces it. Keep it observable so a popup close/reopen cannot lose it.
-  if (element.classList.contains('lqol-tracker-source-hidden')) return true
+  // QOL-hidden cLonata sources remain authoritative tracker DOM. Keep them
+  // observable so the stylesheet's immediate source suppression cannot block
+  // cloning newly generated cards.
+  if (
+    element.classList.contains('lqol-tracker-source-hidden') ||
+    (element.matches('.sst-message-tracker-host') && !!element.querySelector('[data-clonata-qol-tracker="true"]'))
+  ) return true
   if (element.hidden || element.getAttribute('aria-hidden') === 'true') return false
   const style = window.getComputedStyle(element)
   return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0

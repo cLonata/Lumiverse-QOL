@@ -75,6 +75,36 @@ export const trackerUiStyles = `
     line-height: 1;
   }
 
+  .lqol-tracker-button-icon--processing {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--lumiverse-primary, var(--lumiverse-accent, currentColor));
+    box-shadow: 0 0 8px color-mix(in srgb, var(--lumiverse-primary, var(--lumiverse-accent, currentColor)) 55%, transparent);
+    animation: lqol-tracker-heartbeat 1.2s ease-in-out infinite;
+  }
+
+  @keyframes lqol-tracker-heartbeat {
+    0%, 100% { opacity: .65; transform: scale(.86); }
+    45% { opacity: 1; transform: scale(1.15); }
+    70% { opacity: .78; transform: scale(.96); }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .lqol-tracker-button-icon--processing { animation: none; }
+  }
+
+  .sst-tracker-generating,
+  .spindle-message-tag-pending[data-spindle-extension-id="silly_sim_tracker"] {
+    display: none !important;
+  }
+
+  /* Hide only inline cLonata sources. sanitizeClone marks a cloned host so
+     the tracker rendered in the QOL popup remains visible. */
+  .sst-message-tracker-host:has([data-clonata-qol-tracker="true"]):not([data-lqol-tracker-mirror="true"]) {
+    display: none !important;
+  }
+
   .lqol-tracker-title {
     margin: 0;
     font-size: 16px;

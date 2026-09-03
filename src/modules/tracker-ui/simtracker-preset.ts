@@ -6,13 +6,13 @@ const IMPORT_BUTTON_SELECTOR = '#sst-lumi-import'
 const ACTIONS_SELECTOR = '#sst-lumi-panel .sst-lumi-actions'
 const TEMPLATE_SELECTOR = '#sst-lumi-template'
 const PRESET_NAME = 'cLonata Lumiverse QOL'
-const PRESET_AUTHOR = 'cLonata'
 const PRESET_ID = 'clonata-lumiverse-qol'
 const PRESET_REVISION = 4
 const PICKER_WINDOW_MS = 3_000
 
 export type PresetProvisionStatus = 'ready' | 'installed' | 'upgrade-needed' | 'manual-import-required' | 'simtracker-unavailable' | 'error'
 type UnknownRecord = Record<string, unknown>
+type PresetUiState = 'install' | 'upgrade' | 'installed'
 let provisionStatus: PresetProvisionStatus = 'simtracker-unavailable'
 
 export const getSimTrackerPresetProvisionStatus = (): PresetProvisionStatus => provisionStatus
@@ -23,7 +23,7 @@ const asRecord = (value: unknown): UnknownRecord | null =>
 export const isClonataQolPreset = (value: unknown): boolean => {
   const candidate = asRecord(value)
   const extSettings = asRecord(candidate?.extSettings)
-  return candidate?.templateName === PRESET_NAME && candidate.templateAuthor === PRESET_AUTHOR && extSettings?.clonataQolPreset === true
+  return candidate?.templateName === PRESET_NAME && candidate.templateAuthor === 'cLonata' && extSettings?.clonataQolPreset === true
 }
 
 export const getClonataQolPresetRevision = (value: unknown): number | null => {
@@ -43,9 +43,14 @@ const downloadPreset = () => {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-const matchingPresetOption = (): HTMLOptionElement | null => {
-  const select = document.querySelector<HTMLSelectElement>(TEMPLATE_SELECTOR)
-  return select ? Array.from(select.options).find((option) => option.textContent?.trim() === PRESET_NAME) ?? null : null
+const getTemplateSelect = (): HTMLSelectElement | null => document.querySelector<HTMLSelectElement>(TEMPLATE_SELECTOR)
+const isQolPresetOption = (option: HTMLOptionElement | null): option is HTMLOptionElement => option?.textContent?.trim() === PRESET_NAME
+const getSelectedOption = (): HTMLOptionElement | null => getTemplateSelect()?.selectedOptions.item(0) ?? null
+
+const optionRevision = (option: HTMLOptionElement | null): number | null => {
+  if (!option) return null
+  const revision = Number(option.dataset.clonataQolPresetRevision ?? option.dataset.clonataQolRevision)
+  return Number.isInteger(revision) && revision >= 0 ? revision : null
 }
 
 const isExpectedPicker = (target: EventTarget | null, armedAt: number): target is HTMLInputElement => {
@@ -72,8 +77,6 @@ const armNativeImport = (onFallback: () => void): boolean => {
   const intercept = (event: MouseEvent) => {
     if (!armed || !isExpectedPicker(event.target, armedAt)) return
     intercepted = true
-    // Suppress only the expected generated picker. Unsupported injection falls
-    // back without exposing a chooser from this automatic attempt.
     event.preventDefault()
     try {
       const transfer = new DataTransfer()
@@ -103,57 +106,78 @@ const armNativeImport = (onFallback: () => void): boolean => {
 export const simTrackerPresetModule: QoLModule = {
   setup(ctx) {
     let attemptedAutomaticImport = false
-    let attemptedExistingSelection = false
-    let loggedReady = false
-    let selectionTimer: number | null = null
+    let importPending = false
+    let importedFromTemplateId: string | null = null
     let recordedRevision: number | null = null
+    let recordedTemplateId: string | null = null
     let provisioningRecordLoaded = false
-
-    const removeProvisioningRecordListener = ctx.onBackendMessage((payload) => {
-      const message = asRecord(payload)
-      if (message?.type !== 'simtracker_preset_provisioning_record') return
-      const record = asRecord(message.record)
-      recordedRevision = Number.isInteger(Number(record?.simTrackerPresetRevision)) ? Number(record?.simTrackerPresetRevision) : null
-      provisioningRecordLoaded = true
-      window.setTimeout(mountInstallButton, 0)
-    })
-    ctx.sendToBackend({ type: 'simtracker_preset_provisioning_get' })
+    let fallbackDownloaded = false
+    let loggedReady = false
 
     const persistReady = (option: HTMLOptionElement) => {
       provisionStatus = 'ready'
-      ctx.sendToBackend({
-        type: 'simtracker_preset_provisioned',
-        record: {
-          simTrackerPresetName: PRESET_NAME,
-          simTrackerPresetRevision: PRESET_REVISION,
-          simTrackerTemplateId: option.value,
-          provisionedByQolVersion: '0.1.9',
-        },
-      })
+      recordedRevision = PRESET_REVISION
+      recordedTemplateId = option.value
+      ctx.sendToBackend({ type: 'simtracker_preset_provisioned', record: {
+        simTrackerPresetName: PRESET_NAME,
+        simTrackerPresetRevision: PRESET_REVISION,
+        simTrackerTemplateId: option.value,
+        provisionedByQolVersion: '0.1.10',
+      } })
       if (!loggedReady) {
         loggedReady = true
         console.info(`[Lumiverse QoL] SimTracker preset ready: ${PRESET_NAME} r${PRESET_REVISION}`)
       }
     }
 
-    const checkImportedSelection = () => {
-      const option = matchingPresetOption()
-      const select = document.querySelector<HTMLSelectElement>(TEMPLATE_SELECTOR)
-      if (!option || select?.value !== option.value) return false
-      if (recordedRevision !== null && recordedRevision < PRESET_REVISION) {
-        provisionStatus = 'upgrade-needed'
-        return true
+    const getUiState = (): PresetUiState => {
+      const selected = getSelectedOption()
+      const selectedRevision = optionRevision(selected)
+      if (isQolPresetOption(selected)) {
+        if (selectedRevision !== null) return selectedRevision >= PRESET_REVISION ? 'installed' : 'upgrade'
+        if (selected.value === recordedTemplateId && recordedRevision !== null) return recordedRevision >= PRESET_REVISION ? 'installed' : 'upgrade'
+        // A selected duplicate is a QOL preset by its native visible option.
+        // Without a matching marker record, do not auto-import another copy.
+        return 'upgrade'
       }
-      persistReady(option)
+      const hasNamedOption = Array.from(getTemplateSelect()?.options ?? []).some(isQolPresetOption)
+      return hasNamedOption ? 'upgrade' : 'install'
+    }
+
+    const finishImportIfSelected = () => {
+      if (!importPending) return false
+      const selected = getSelectedOption()
+      if (!isQolPresetOption(selected) || selected.value === importedFromTemplateId) return false
+      importPending = false
+      importedFromTemplateId = null
+      persistReady(selected)
       return true
     }
 
-    const selectAndSave = (option: HTMLOptionElement) => {
-      const select = document.querySelector<HTMLSelectElement>(TEMPLATE_SELECTOR)
-      if (!select) return
-      select.value = option.value
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-      document.querySelector<HTMLButtonElement>('#sst-lumi-save')?.click()
+    const startImport = () => {
+      if (importPending) return
+      if (!document.querySelector<HTMLButtonElement>(IMPORT_BUTTON_SELECTOR)) {
+        provisionStatus = 'error'
+        mountInstallButton()
+        return
+      }
+      importPending = true
+      importedFromTemplateId = getTemplateSelect()?.value ?? null
+      provisionStatus = 'manual-import-required'
+      const started = armNativeImport(() => {
+        importPending = false
+        provisionStatus = 'manual-import-required'
+        if (!fallbackDownloaded) {
+          fallbackDownloaded = true
+          downloadPreset()
+        }
+        mountInstallButton()
+      })
+      if (!started) {
+        importPending = false
+        provisionStatus = 'error'
+        mountInstallButton()
+      }
     }
 
     const mountInstallButton = () => {
@@ -163,69 +187,60 @@ export const simTrackerPresetModule: QoLModule = {
         return
       }
       if (!provisioningRecordLoaded) return
-      if (!actions.querySelector(INSTALL_BUTTON_SELECTOR)) {
-        const installButton = document.createElement('button')
-        installButton.type = 'button'
-        installButton.dataset.lqolInstallSimtrackerPreset = 'true'
-        installButton.textContent = `Install ${PRESET_NAME} Preset`
-        installButton.title = 'Downloads the bundled preset and opens SimTracker’s native import picker.'
-        installButton.addEventListener('click', () => {
-          const importButton = document.querySelector<HTMLButtonElement>(IMPORT_BUTTON_SELECTOR)
-          if (!importButton) {
-            provisionStatus = 'error'
-            return
-          }
-          downloadPreset()
-          importButton.click()
-        })
-        actions.appendChild(installButton)
+
+      finishImportIfSelected()
+      const uiState = getUiState()
+      const button = actions.querySelector<HTMLButtonElement>(INSTALL_BUTTON_SELECTOR) ?? document.createElement('button')
+      if (!button.isConnected) {
+        button.type = 'button'
+        button.dataset.lqolInstallSimtrackerPreset = 'true'
+        button.addEventListener('click', startImport)
+        actions.appendChild(button)
+      }
+      if (uiState === 'installed') {
+        provisionStatus = 'installed'
+        const installedLabel = `${PRESET_NAME} r${PRESET_REVISION} installed ✓`
+        if (button.textContent !== installedLabel) button.textContent = installedLabel
+        button.disabled = true
+        button.title = `The selected ${PRESET_NAME} preset is revision ${PRESET_REVISION}.`
+        return
       }
 
-      if (checkImportedSelection()) return
-      const existing = matchingPresetOption()
-      if (existing) {
-        if (!attemptedExistingSelection) {
-          attemptedExistingSelection = true
-          selectAndSave(existing)
-          window.setTimeout(checkImportedSelection, 0)
-          return
-        }
-        // Upstream generates and appends a timestamp ID for every import; do
-        // not create duplicates until it offers a native replacement API.
-        provisionStatus = recordedRevision !== null && recordedRevision < PRESET_REVISION ? 'upgrade-needed' : 'ready'
-        return
+      button.disabled = importPending
+      const actionLabel = uiState === 'upgrade' ? `Upgrade ${PRESET_NAME} to r${PRESET_REVISION}` : `Install ${PRESET_NAME}`
+      if (button.textContent !== actionLabel) button.textContent = actionLabel
+      button.title = importPending ? 'Importing through SimTracker…' : `Imports the bundled preset through SimTracker's native Import Preset flow.`
+      provisionStatus = uiState === 'upgrade' ? 'upgrade-needed' : 'ready'
+
+      // Preserve first-install provisioning, but never auto-upgrade an older
+      // preset: SimTracker creates a new timestamped preset for each import.
+      if (uiState === 'install' && !attemptedAutomaticImport) {
+        attemptedAutomaticImport = true
+        startImport()
       }
-      if (attemptedAutomaticImport) return
-      attemptedAutomaticImport = true
-      provisionStatus = 'manual-import-required'
-      const started = armNativeImport(() => { provisionStatus = 'manual-import-required' })
-      if (!started) {
-        provisionStatus = 'error'
-        return
-      }
-      selectionTimer = window.setInterval(() => {
-        if (checkImportedSelection() && selectionTimer !== null) {
-          window.clearInterval(selectionTimer)
-          selectionTimer = null
-          provisionStatus = 'installed'
-        }
-      }, 50)
-      window.setTimeout(() => {
-        if (selectionTimer !== null) {
-          window.clearInterval(selectionTimer)
-          selectionTimer = null
-        }
-      }, PICKER_WINDOW_MS + 1_000)
     }
 
+    const removeProvisioningRecordListener = ctx.onBackendMessage((payload) => {
+      const message = asRecord(payload)
+      if (message?.type !== 'simtracker_preset_provisioning_record') return
+      const record = asRecord(message.record)
+      const revision = Number(record?.simTrackerPresetRevision)
+      recordedRevision = Number.isInteger(revision) && revision >= 0 ? revision : null
+      recordedTemplateId = typeof record?.simTrackerTemplateId === 'string' ? record.simTrackerTemplateId : null
+      provisioningRecordLoaded = true
+      window.setTimeout(mountInstallButton, 0)
+    })
+    ctx.sendToBackend({ type: 'simtracker_preset_provisioning_get' })
+
     const observer = new MutationObserver(mountInstallButton)
-    observer.observe(document.documentElement, { childList: true, subtree: true })
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['selected', 'value'], childList: true, subtree: true })
+    document.addEventListener('change', mountInstallButton, true)
     mountInstallButton()
 
     return () => {
       observer.disconnect()
+      document.removeEventListener('change', mountInstallButton, true)
       removeProvisioningRecordListener()
-      if (selectionTimer !== null) window.clearInterval(selectionTimer)
       document.querySelectorAll<HTMLElement>(INSTALL_BUTTON_SELECTOR).forEach((button) => button.remove())
     }
   },

@@ -5,6 +5,10 @@ import type {
 } from 'lumiverse-spindle-types'
 import { trackerUiStyles } from './styles'
 import { createSimTrackerBridge, type SimTrackerSnapshot } from './simtracker-bridge'
+import {
+  createSimTrackerProcessingObserver,
+  type SimTrackerProcessingState,
+} from './simtracker-processing'
 
 type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
   position: 'app-overlay'
@@ -21,6 +25,11 @@ type TrackerDebugSnapshot = {
   hidden: boolean
   rawAvailable: boolean
   presetRevision: number
+  processing: SimTrackerProcessingState
+  sourceHiddenByClass: boolean
+  sourceMatchesQolMarker: boolean
+  mirrorCount: number
+  visibleSourceCount: number
 }
 
 const getAccessibleName = (element: Element) =>
@@ -125,6 +134,7 @@ export const trackerUiModule: QoLModule = {
     const message = document.createElement('p')
     const content = document.createElement('div')
     const bridge = createSimTrackerBridge()
+    const processing = createSimTrackerProcessingObserver()
 
     panel.className = 'lqol-tracker-panel'
     panel.setAttribute('aria-label', 'Tracker')
@@ -137,7 +147,7 @@ export const trackerUiModule: QoLModule = {
 
     let isOpen = false
     let trackerButton: HTMLButtonElement | null = null
-    let hiddenSourceHost: HTMLElement | null = null
+    const hiddenSourceHosts = new Set<HTMLElement>()
     let mountFrame: number | null = null
     let positionFrame: number | null = null
     let lastCapturedRoot: HTMLElement | null = null
@@ -212,6 +222,12 @@ export const trackerUiModule: QoLModule = {
           hidden: snapshot.host?.classList.contains('lqol-tracker-source-hidden') ?? false,
           rawAvailable: getRaw() !== null,
           presetRevision: 4,
+          processing: processing.getState(),
+          sourceHiddenByClass: snapshot.host?.classList.contains('lqol-tracker-source-hidden') ?? false,
+          sourceMatchesQolMarker: !!snapshot.host?.querySelector('[data-clonata-qol-tracker="true"]'),
+          mirrorCount: content.querySelectorAll('[data-lqol-tracker-mirror="true"]').length,
+          visibleSourceCount: Array.from(document.querySelectorAll<HTMLElement>('.sst-message-tracker-host:has([data-clonata-qol-tracker="true"])'))
+            .filter((host) => !host.closest('.lqol-tracker-content') && isVisible(host)).length,
         }
       },
     }
@@ -231,13 +247,22 @@ export const trackerUiModule: QoLModule = {
       return clone
     }
 
-    const restoreHiddenSource = () => {
-      hiddenSourceHost?.classList.remove('lqol-tracker-source-hidden')
-      hiddenSourceHost = null
+    const hideSourceHost = (host: HTMLElement) => {
+      host.classList.add('lqol-tracker-source-hidden')
+      hiddenSourceHosts.add(host)
+    }
+
+    const restoreSourceHost = (host: HTMLElement) => {
+      host.classList.remove('lqol-tracker-source-hidden')
+      hiddenSourceHosts.delete(host)
+    }
+
+    const restoreHiddenSources = () => {
+      hiddenSourceHosts.forEach((host) => host.classList.remove('lqol-tracker-source-hidden'))
+      hiddenSourceHosts.clear()
     }
 
     const renderSnapshot = (snapshot: SimTrackerSnapshot) => {
-      restoreHiddenSource()
       if (!snapshot.isClonataQolPreset) {
         lastCapturedRoot = null
         lastCapturedSignature = null
@@ -272,11 +297,12 @@ export const trackerUiModule: QoLModule = {
         console.info(`[Lumiverse QoL] Tracker captured: ${characterName} @ ${time}`)
       }
 
-      // Hide only after the sanitized clone has been mounted. The SimTracker
-      // host remains in place and is restored before every source transition.
+      // The stylesheet suppresses marked cLonata hosts immediately. Retain
+      // this class fallback across updates; never unhide a previous source
+      // merely because SimTracker is replacing or rebuilding a tracker.
       if (snapshot.host && clone.isConnected) {
-        snapshot.host.classList.add('lqol-tracker-source-hidden')
-        hiddenSourceHost = snapshot.host
+        if (snapshot.isClonataQolPreset) hideSourceHost(snapshot.host)
+        else restoreSourceHost(snapshot.host)
       }
     }
 
@@ -329,14 +355,29 @@ export const trackerUiModule: QoLModule = {
         trackerButton.className = 'lqol-tracker-button'
         trackerButton.dataset.lqolTrackerButton = 'true'
         trackerButton.setAttribute('aria-label', 'Open tracker')
+        trackerButton.setAttribute('aria-busy', 'false')
         trackerButton.setAttribute('aria-pressed', 'false')
         trackerButton.addEventListener('click', () => setOpen(!isOpen))
-        trackerButton.innerHTML = `<span class="lqol-tracker-button-icon" aria-hidden="true">${trackerIcon}</span><span class="lqol-tracker-button-label"></span>`
+        trackerButton.innerHTML = '<span class="lqol-tracker-button-icon" aria-hidden="true"></span><span class="lqol-tracker-button-label"></span>'
       }
 
       const label = trackerButton.querySelector('.lqol-tracker-button-label')
+      const icon = trackerButton.querySelector<HTMLElement>('.lqol-tracker-button-icon')
+      const processingState = processing.getState()
       const characterName = resolveActiveCharacterName(bridge.getSnapshot().characterName)
-      if (label && label.textContent !== characterName) label.textContent = characterName
+      if (processingState.active) {
+        if (label && label.textContent !== 'Generating tracker...') label.textContent = 'Generating tracker...'
+        icon?.classList.add('lqol-tracker-button-icon--processing')
+        if (icon) icon.textContent = ''
+        trackerButton.setAttribute('aria-label', 'Generating tracker')
+        trackerButton.setAttribute('aria-busy', 'true')
+      } else {
+        if (label && label.textContent !== characterName) label.textContent = characterName
+        icon?.classList.remove('lqol-tracker-button-icon--processing')
+        if (icon && icon.textContent !== trackerIcon) icon.textContent = trackerIcon
+        trackerButton.setAttribute('aria-label', `Open ${characterName} tracker`)
+        trackerButton.setAttribute('aria-busy', 'false')
+      }
 
       if (trackerButton.previousElementSibling !== extrasButton) {
         extrasButton.insertAdjacentElement('afterend', trackerButton)
@@ -374,6 +415,7 @@ export const trackerUiModule: QoLModule = {
         queuePosition()
       }
     })
+    const unsubscribeProcessing = processing.subscribe(queueButtonMount)
 
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') setOpen(false)
@@ -392,7 +434,9 @@ export const trackerUiModule: QoLModule = {
     return () => {
       observer.disconnect()
       unsubscribeBridge()
+      unsubscribeProcessing()
       bridge.destroy()
+      processing.destroy()
       if (mountFrame !== null) cancelAnimationFrame(mountFrame)
       if (positionFrame !== null) cancelAnimationFrame(positionFrame)
       document.removeEventListener('keydown', onKeyDown)
@@ -401,7 +445,7 @@ export const trackerUiModule: QoLModule = {
       window.removeEventListener('resize', queuePosition)
       window.removeEventListener('scroll', queuePosition, true)
       if (debugWindow[DEBUG_GLOBAL] === debug) delete debugWindow[DEBUG_GLOBAL]
-      restoreHiddenSource()
+      restoreHiddenSources()
       trackerButton?.remove()
       content.replaceChildren()
       mount.destroy()
