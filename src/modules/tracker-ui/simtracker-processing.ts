@@ -35,7 +35,7 @@ const COMPLETION_GRACE_MS = 300
 type PendingMatch = 'installation-id' | 'manifest-identifier' | 'fallback' | null
 
 const normalizedText = (element: HTMLElement): string =>
-  (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
+  (element.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
 
 const isSimTrackerPendingText = (text: string): boolean => text === SIMTRACKER_PENDING_TEXT
 
@@ -57,14 +57,9 @@ const classifySimTrackerPending = (
 const isCurrentIndicator = (element: HTMLElement): boolean => {
   if (!element.isConnected || element.hidden || element.getAttribute('aria-hidden') === 'true') return false
 
-  // QOL presentation-hides the indicator itself. Inspect its containing
-  // surfaces instead so style ownership does not mask active work.
-  for (let parent = element.parentElement; parent; parent = parent.parentElement) {
-    if (parent.hidden || parent.getAttribute('aria-hidden') === 'true') return false
-    const style = window.getComputedStyle(parent)
-    if (style.display === 'none' || style.visibility === 'hidden') return false
-  }
-  return true
+  // QOL presentation-hides the indicator itself, so computed display state is
+  // neither authoritative nor cheap here. Hidden DOM state is sufficient.
+  return !element.closest('[hidden], [aria-hidden="true"]')
 }
 
 const statesMatch = (a: SimTrackerProcessingState, b: SimTrackerProcessingState): boolean =>
@@ -74,6 +69,7 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
   const listeners = new Set<(state: SimTrackerProcessingState) => void>()
   const markedPendingNodes = new Set<HTMLElement>()
   let completionTimer: number | null = null
+  let refreshFrame: number | null = null
   let learnedSimTrackerInstallationId: string | null = null
   let diagnostics: SimTrackerProcessingDiagnostics
 
@@ -152,12 +148,19 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
     }, COMPLETION_GRACE_MS)
   }
 
-  const observer = new MutationObserver(refresh)
+  const queueRefresh = () => {
+    if (refreshFrame !== null) return
+    refreshFrame = requestAnimationFrame(() => {
+      refreshFrame = null
+      refresh()
+    })
+  }
+
+  const observer = new MutationObserver(queueRefresh)
   observer.observe(document.documentElement, {
     attributes: true,
-    attributeFilter: ['class', 'style', 'hidden', 'aria-hidden', 'data-spindle-extension-id'],
+    attributeFilter: ['hidden', 'aria-hidden', 'data-spindle-extension-id'],
     childList: true,
-    characterData: true,
     subtree: true,
   })
 
@@ -170,6 +173,7 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
     },
     destroy() {
       observer.disconnect()
+      if (refreshFrame !== null) cancelAnimationFrame(refreshFrame)
       if (completionTimer !== null) window.clearTimeout(completionTimer)
       markedPendingNodes.forEach((element) => element.classList.remove('lqol-simtracker-pending'))
       markedPendingNodes.clear()

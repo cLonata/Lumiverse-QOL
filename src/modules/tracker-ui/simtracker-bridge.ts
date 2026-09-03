@@ -42,9 +42,10 @@ const isVisible = (element: HTMLElement): boolean => {
     element.classList.contains('lqol-tracker-source-hidden') ||
     (element.matches('.sst-message-tracker-host') && !!element.querySelector('[data-clonata-qol-tracker="true"]'))
   ) return true
-  if (element.hidden || element.getAttribute('aria-hidden') === 'true') return false
-  const style = window.getComputedStyle(element)
-  return style.display !== 'none' && style.visibility !== 'hidden' && element.getClientRects().length > 0
+  return element.isConnected &&
+    !element.hidden &&
+    element.getAttribute('aria-hidden') !== 'true' &&
+    !element.closest('[hidden], [aria-hidden="true"]')
 }
 
 const getStructuredCharacterName = (root: HTMLElement): string | null => {
@@ -86,7 +87,7 @@ const getClonataQolCharacterName = (root: HTMLElement): string | null => {
   for (const character of [...activeCharacters, ...characters]) {
     // The preset contract is authoritative. If its name attribute is absent,
     // only inspect the heading belonging to that same character card.
-    const headingName = cleanCharacterName(character.querySelector<HTMLElement>('.clonata-qol-name')?.innerText)
+    const headingName = cleanCharacterName(character.querySelector<HTMLElement>('.clonata-qol-name')?.textContent)
     if (headingName) return headingName
   }
 
@@ -99,7 +100,7 @@ const getHeadingCharacterName = (root: HTMLElement): string | null => {
   )
   for (const section of characterSections) {
     const heading = section.querySelector<HTMLElement>('h1, h2, h3, h4, h5, h6, [role="heading"]')
-    const name = cleanCharacterName(heading?.innerText || heading?.textContent)
+    const name = cleanCharacterName(heading?.textContent)
     if (name) return name
   }
   return null
@@ -169,7 +170,6 @@ export const createSimTrackerBridge = (): SimTrackerBridge => {
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: [
-      'class',
       'hidden',
       'aria-hidden',
       'data-character',
@@ -182,7 +182,6 @@ export const createSimTrackerBridge = (): SimTrackerBridge => {
       'data-clonata-qol-revision',
     ],
     childList: true,
-    characterData: true,
     subtree: true,
   })
 

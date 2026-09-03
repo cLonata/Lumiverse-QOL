@@ -16,6 +16,17 @@ type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
 
 const trackerIcon = '◇'
 const DEBUG_GLOBAL = '__LUMIVERSE_QOL_DEBUG__'
+const TRACKER_CACHE_PREFIX = 'lumiverse_qol:tracker-cache:'
+const TRACKER_CACHE_VERSION = 1
+const TRACKER_CACHE_MAX_CHARS = 256 * 1024
+
+type CachedTracker = {
+  version: typeof TRACKER_CACHE_VERSION
+  chatKey: string
+  characterName: string
+  sanitizedHtml: string
+  capturedAt: number
+}
 
 type TrackerDebugSnapshot = {
   characterName: string | null
@@ -31,6 +42,37 @@ type TrackerDebugSnapshot = {
   mirrorCount: number
   visibleSourceCount: number
   mirrorHiddenBySourceClass: boolean
+  usingCachedTracker: boolean
+  cachedTrackerAvailable: boolean
+}
+
+const getCurrentChatKey = (): string => {
+  const url = new URL(window.location.href)
+  const routeId = ['chatId', 'chat_id', 'conversationId', 'conversation_id']
+    .map((name) => url.searchParams.get(name))
+    .find((value): value is string => !!value)
+  if (routeId) return `id:${routeId}`
+  return `path:${url.pathname.replace(/\/+$/, '') || '/'}`
+}
+
+const getCachedTracker = (): CachedTracker | null => {
+  const chatKey = getCurrentChatKey()
+  try {
+    const value = sessionStorage.getItem(`${TRACKER_CACHE_PREFIX}${chatKey}`)
+    if (!value) return null
+    const cached = JSON.parse(value) as Partial<CachedTracker>
+    if (
+      cached.version !== TRACKER_CACHE_VERSION ||
+      cached.chatKey !== chatKey ||
+      typeof cached.characterName !== 'string' ||
+      typeof cached.sanitizedHtml !== 'string' ||
+      cached.sanitizedHtml.length > TRACKER_CACHE_MAX_CHARS ||
+      typeof cached.capturedAt !== 'number'
+    ) return null
+    return cached as CachedTracker
+  } catch {
+    return null
+  }
 }
 
 const getAccessibleName = (element: Element) =>
@@ -154,6 +196,8 @@ export const trackerUiModule: QoLModule = {
     let lastCapturedRoot: HTMLElement | null = null
     let lastCapturedSignature: string | null = null
     let lastResolvedCharacterName: string | null = null
+    let completedTracker: CachedTracker | null = getCachedTracker()
+    let usingCachedTracker = false
 
     const resolveToolbarCharacterName = (snapshot: SimTrackerSnapshot): string => {
       const characterName =
@@ -244,6 +288,8 @@ export const trackerUiModule: QoLModule = {
           visibleSourceCount: Array.from(document.querySelectorAll<HTMLElement>('.sst-message-tracker-host:has([data-clonata-qol-tracker="true"])'))
             .filter((host) => !host.closest('.lqol-tracker-content') && isVisible(host)).length,
           mirrorHiddenBySourceClass: !!content.querySelector('.lqol-tracker-mirror.lqol-tracker-source-hidden, [data-lqol-tracker-mirror="true"].lqol-tracker-source-hidden'),
+          usingCachedTracker,
+          cachedTrackerAvailable: completedTracker?.chatKey === getCurrentChatKey() || getCachedTracker() !== null,
         }
       },
     }
@@ -267,6 +313,35 @@ export const trackerUiModule: QoLModule = {
       return clone
     }
 
+    const cloneCachedTracker = (cached: CachedTracker): HTMLElement | null => {
+      const template = document.createElement('template')
+      template.innerHTML = cached.sanitizedHtml
+      const clone = template.content.firstElementChild
+      if (!(clone instanceof HTMLElement) || clone.dataset.lqolTrackerMirror !== 'true') return null
+      if (!clone.querySelector('[data-clonata-qol-tracker="true"]')) return null
+      return clone
+    }
+
+    const cacheCompletedTracker = (snapshot: SimTrackerSnapshot, clone: HTMLElement) => {
+      if (!snapshot.isClonataQolPreset) return
+      const sanitizedHtml = clone.outerHTML
+      if (sanitizedHtml.length > TRACKER_CACHE_MAX_CHARS) return
+      const cached: CachedTracker = {
+        version: TRACKER_CACHE_VERSION,
+        chatKey: getCurrentChatKey(),
+        characterName: snapshot.characterName ?? 'Tracker',
+        sanitizedHtml,
+        capturedAt: Date.now(),
+      }
+      try {
+        sessionStorage.setItem(`${TRACKER_CACHE_PREFIX}${cached.chatKey}`, JSON.stringify(cached))
+        completedTracker = cached
+      } catch {
+        // Session storage can be unavailable or full; retain the in-memory mirror.
+        completedTracker = cached
+      }
+    }
+
     const hideSourceHost = (host: HTMLElement) => {
       host.classList.add('lqol-tracker-source-hidden')
       hiddenSourceHosts.add(host)
@@ -288,6 +363,18 @@ export const trackerUiModule: QoLModule = {
         lastCapturedSignature = null
       }
       if (!snapshot.root) {
+        const chatKey = getCurrentChatKey()
+        const cached = completedTracker?.chatKey === chatKey ? completedTracker : getCachedTracker()
+        const clone = cached ? cloneCachedTracker(cached) : null
+        if (cached && clone) {
+          usingCachedTracker = true
+          title.hidden = true
+          message.textContent = ''
+          content.replaceChildren(clone)
+          addRawCopyButtons(clone)
+          return
+        }
+        usingCachedTracker = false
         title.hidden = false
         message.textContent = 'No SimTracker state available yet.'
         content.replaceChildren()
@@ -298,6 +385,7 @@ export const trackerUiModule: QoLModule = {
       try {
         clone = sanitizeClone(snapshot.root)
       } catch {
+        usingCachedTracker = false
         title.hidden = false
         message.textContent = 'Tracker mirror could not be created.'
         content.replaceChildren()
@@ -308,6 +396,11 @@ export const trackerUiModule: QoLModule = {
       message.textContent = ''
       content.replaceChildren(clone)
       addRawCopyButtons(clone)
+      usingCachedTracker = false
+
+      // Only completed, marked cLonata cards are durable across a frontend
+      // reload. The serialized form is the already-sanitized popup mirror.
+      cacheCompletedTracker(snapshot, clone)
 
       if (snapshot.isClonataQolPreset && snapshot.signature && (snapshot.root !== lastCapturedRoot || snapshot.signature !== lastCapturedSignature)) {
         lastCapturedRoot = snapshot.root

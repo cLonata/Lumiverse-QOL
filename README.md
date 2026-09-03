@@ -51,3 +51,8 @@ through `window.__LUMIVERSE_QOL_DEBUG__` with `getTrackerRaw()`,
 Lumiverse-QOL has no supported public cross-extension interface for
 SimTracker’s literal pre-parse `entry.payload`; it does not access SimTracker’s
 private backend channel or storage.
+
+If a generation reaches a tracker tag while SimTracker itself is reloading or
+unavailable, Lumiverse may briefly show a literal partial `<tracker`. That is
+an upstream interception gap; Lumiverse-QOL intentionally does not register a
+second tracker-tag interceptor or alter message content.
