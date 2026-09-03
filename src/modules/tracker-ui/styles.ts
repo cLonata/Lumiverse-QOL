@@ -99,6 +99,10 @@ export const trackerUiStyles = `
     display: none !important;
   }
 
+  .lqol-simtracker-pending {
+    display: none !important;
+  }
+
   /* Hide only inline cLonata sources. sanitizeClone marks a cloned host so
      the tracker rendered in the QOL popup remains visible. */
   .sst-message-tracker-host:has([data-clonata-qol-tracker="true"]):not([data-lqol-tracker-mirror="true"]) {

@@ -30,6 +30,7 @@ type TrackerDebugSnapshot = {
   sourceMatchesQolMarker: boolean
   mirrorCount: number
   visibleSourceCount: number
+  mirrorHiddenBySourceClass: boolean
 }
 
 const getAccessibleName = (element: Element) =>
@@ -222,12 +223,13 @@ export const trackerUiModule: QoLModule = {
           hidden: snapshot.host?.classList.contains('lqol-tracker-source-hidden') ?? false,
           rawAvailable: getRaw() !== null,
           presetRevision: 4,
-          processing: processing.getState(),
+          processing: processing.getDiagnostics(),
           sourceHiddenByClass: snapshot.host?.classList.contains('lqol-tracker-source-hidden') ?? false,
           sourceMatchesQolMarker: !!snapshot.host?.querySelector('[data-clonata-qol-tracker="true"]'),
           mirrorCount: content.querySelectorAll('[data-lqol-tracker-mirror="true"]').length,
           visibleSourceCount: Array.from(document.querySelectorAll<HTMLElement>('.sst-message-tracker-host:has([data-clonata-qol-tracker="true"])'))
             .filter((host) => !host.closest('.lqol-tracker-content') && isVisible(host)).length,
+          mirrorHiddenBySourceClass: !!content.querySelector('.lqol-tracker-mirror.lqol-tracker-source-hidden, [data-lqol-tracker-mirror="true"].lqol-tracker-source-hidden'),
         }
       },
     }
@@ -236,6 +238,10 @@ export const trackerUiModule: QoLModule = {
 
     const sanitizeClone = (root: HTMLElement): HTMLElement => {
       const clone = root.cloneNode(true) as HTMLElement
+      clone.classList.remove('lqol-tracker-source-hidden')
+      clone.querySelectorAll('.lqol-tracker-source-hidden').forEach((element) => {
+        element.classList.remove('lqol-tracker-source-hidden')
+      })
       clone.dataset.lqolTrackerMirror = 'true'
       clone.querySelectorAll('script').forEach((script) => script.remove())
       ;[clone, ...clone.querySelectorAll<HTMLElement>('*')].forEach((element) => {
