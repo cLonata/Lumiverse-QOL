@@ -34,13 +34,23 @@ export const getClonataQolPresetRevision = (value: unknown): number | null => {
 
 const bundledPresetText = JSON.stringify(preset, null, 2)
 
-const downloadPreset = () => {
+const downloadPreset = (): (() => void) => {
   const url = URL.createObjectURL(new Blob([bundledPresetText], { type: 'application/json' }))
   const link = document.createElement('a')
   link.href = url
   link.download = `${PRESET_ID}.json`
   link.click()
-  window.setTimeout(() => URL.revokeObjectURL(url), 0)
+  let revoked = false
+  const revoke = () => {
+    if (revoked) return
+    revoked = true
+    URL.revokeObjectURL(url)
+  }
+  const timer = window.setTimeout(revoke, 0)
+  return () => {
+    window.clearTimeout(timer)
+    revoke()
+  }
 }
 
 const getTemplateSelect = (): HTMLSelectElement | null => document.querySelector<HTMLSelectElement>(TEMPLATE_SELECTOR)
@@ -61,9 +71,9 @@ const isExpectedPicker = (target: EventTarget | null, armedAt: number): target i
 }
 
 /** Uses only Lumiverse's normal hidden upload input and SimTracker's normal import button. */
-const armNativeImport = (onFallback: () => void): boolean => {
+const armNativeImport = (onFallback: () => void): (() => void) | null => {
   const importButton = document.querySelector<HTMLButtonElement>(IMPORT_BUTTON_SELECTOR)
-  if (!importButton) return false
+  if (!importButton) return null
 
   const armedAt = Date.now()
   let armed = true
@@ -100,7 +110,7 @@ const armNativeImport = (onFallback: () => void): boolean => {
 
   document.addEventListener('click', intercept, true)
   importButton.click()
-  return true
+  return cleanup
 }
 
 export const simTrackerPresetModule: QoLModule = {
@@ -113,6 +123,9 @@ export const simTrackerPresetModule: QoLModule = {
     let provisioningRecordLoaded = false
     let fallbackDownloaded = false
     let loggedReady = false
+    let importCleanup: (() => void) | null = null
+    let cleanupDownloadedPreset: (() => void) | null = null
+    let mountInstallTimer: number | null = null
 
     const persistReady = (option: HTMLOptionElement) => {
       provisionStatus = 'ready'
@@ -164,16 +177,16 @@ export const simTrackerPresetModule: QoLModule = {
       importPending = true
       importedFromTemplateId = getTemplateSelect()?.value ?? null
       provisionStatus = 'manual-import-required'
-      const started = armNativeImport(() => {
+      importCleanup = armNativeImport(() => {
         importPending = false
         provisionStatus = 'manual-import-required'
         if (!fallbackDownloaded) {
           fallbackDownloaded = true
-          downloadPreset()
+          cleanupDownloadedPreset = downloadPreset()
         }
         mountInstallButton()
       })
-      if (!started) {
+      if (!importCleanup) {
         importPending = false
         provisionStatus = 'error'
         mountInstallButton()
@@ -228,7 +241,11 @@ export const simTrackerPresetModule: QoLModule = {
       recordedRevision = Number.isInteger(revision) && revision >= 0 ? revision : null
       recordedTemplateId = typeof record?.simTrackerTemplateId === 'string' ? record.simTrackerTemplateId : null
       provisioningRecordLoaded = true
-      window.setTimeout(mountInstallButton, 0)
+      if (mountInstallTimer !== null) window.clearTimeout(mountInstallTimer)
+      mountInstallTimer = window.setTimeout(() => {
+        mountInstallTimer = null
+        mountInstallButton()
+      }, 0)
     })
     ctx.sendToBackend({ type: 'simtracker_preset_provisioning_get' })
 
@@ -239,6 +256,9 @@ export const simTrackerPresetModule: QoLModule = {
 
     return () => {
       observer.disconnect()
+      importCleanup?.()
+      cleanupDownloadedPreset?.()
+      if (mountInstallTimer !== null) window.clearTimeout(mountInstallTimer)
       document.removeEventListener('change', mountInstallButton, true)
       removeProvisioningRecordListener()
       document.querySelectorAll<HTMLElement>(INSTALL_BUTTON_SELECTOR).forEach((button) => button.remove())

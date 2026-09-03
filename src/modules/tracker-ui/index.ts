@@ -198,6 +198,7 @@ export const trackerUiModule: QoLModule = {
     let lastResolvedCharacterName: string | null = null
     let completedTracker: CachedTracker | null = getCachedTracker()
     let usingCachedTracker = false
+    const rawCopyTimers = new Set<number>()
 
     const resolveToolbarCharacterName = (snapshot: SimTrackerSnapshot): string => {
       const characterName =
@@ -251,9 +252,11 @@ export const trackerUiModule: QoLModule = {
           if (raw === null || raw === undefined) return
           if (await copyRaw(raw)) {
             button.textContent = 'Copied'
-            window.setTimeout(() => {
+            const timer = window.setTimeout(() => {
+              rawCopyTimers.delete(timer)
               if (button.isConnected) button.textContent = 'Copy'
             }, 1_500)
+            rawCopyTimers.add(timer)
           }
         })
         summary.appendChild(button)
@@ -319,7 +322,9 @@ export const trackerUiModule: QoLModule = {
       const clone = template.content.firstElementChild
       if (!(clone instanceof HTMLElement) || clone.dataset.lqolTrackerMirror !== 'true') return null
       if (!clone.querySelector('[data-clonata-qol-tracker="true"]')) return null
-      return clone
+      // sessionStorage is mutable outside this extension. Re-sanitize restored
+      // markup so a poisoned or stale entry never bypasses mirror sanitization.
+      return sanitizeClone(clone)
     }
 
     const cacheCompletedTracker = (snapshot: SimTrackerSnapshot, clone: HTMLElement) => {
@@ -552,6 +557,8 @@ export const trackerUiModule: QoLModule = {
       processing.destroy()
       if (mountFrame !== null) cancelAnimationFrame(mountFrame)
       if (positionFrame !== null) cancelAnimationFrame(positionFrame)
+      rawCopyTimers.forEach((timer) => window.clearTimeout(timer))
+      rawCopyTimers.clear()
       document.removeEventListener('keydown', onKeyDown)
       document.removeEventListener('click', onDocumentClick, true)
       content.removeEventListener('toggle', queuePosition, true)

@@ -31,6 +31,7 @@ const PENDING_SELECTOR = '.spindle-message-tag-pending'
 const SIMTRACKER_EXTENSION_ID = 'silly_sim_tracker'
 const SIMTRACKER_PENDING_TEXT = 'silly sim tracker is processing this part of the message...'
 const COMPLETION_GRACE_MS = 300
+const PROCESSING_SELECTOR = `${GENERATING_SELECTOR}, ${PENDING_SELECTOR}`
 
 type PendingMatch = 'installation-id' | 'manifest-identifier' | 'fallback' | null
 
@@ -156,7 +157,16 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
     })
   }
 
-  const observer = new MutationObserver(queueRefresh)
+  const isProcessingMutation = (node: Node): boolean =>
+    node instanceof Element && (node.matches(PROCESSING_SELECTOR) || !!node.querySelector(PROCESSING_SELECTOR) || !!node.closest(PROCESSING_SELECTOR))
+
+  const observer = new MutationObserver((mutations) => {
+    if (mutations.some((mutation) =>
+      mutation.type === 'attributes'
+        ? isProcessingMutation(mutation.target)
+        : isProcessingMutation(mutation.target) || Array.from(mutation.addedNodes).some(isProcessingMutation) || Array.from(mutation.removedNodes).some(isProcessingMutation),
+    )) queueRefresh()
+  })
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: ['hidden', 'aria-hidden', 'data-spindle-extension-id'],

@@ -28,6 +28,8 @@ const rejectedNames = new Set([
   'details',
 ])
 
+const TRACKER_SELECTOR = '.sst-message-tracker-host, .sst-side-tracker-root > #silly-sim-tracker-container, #silly-sim-tracker-container, .clonata-qol-tracker, .nw-tracker'
+
 const cleanCharacterName = (value: string | null | undefined): string | null => {
   const name = value?.replace(/\s+/g, ' ').trim()
   if (!name || name.length > 80 || rejectedNames.has(name.toLowerCase())) return null
@@ -114,7 +116,7 @@ const findLatestTracker = (): HTMLElement | null => {
   // cover side-mounted cards and the imported Narrative Weave preset.
   const candidates = Array.from(
     document.querySelectorAll<HTMLElement>(
-      '.sst-message-tracker-host, .sst-side-tracker-root > #silly-sim-tracker-container, #silly-sim-tracker-container, .clonata-qol-tracker, .nw-tracker',
+      TRACKER_SELECTOR,
     ),
   ).filter(
     (element) =>
@@ -166,7 +168,19 @@ export const createSimTrackerBridge = (): SimTrackerBridge => {
     frame = requestAnimationFrame(refresh)
   }
 
-  const observer = new MutationObserver(queueRefresh)
+  const isTrackerMutation = (node: Node): boolean => {
+    if (!(node instanceof Element)) return false
+    if (node.closest('.lqol-tracker-content')) return false
+    return node.matches(TRACKER_SELECTOR) || !!node.querySelector(TRACKER_SELECTOR) || !!node.closest(TRACKER_SELECTOR)
+  }
+
+  const observer = new MutationObserver((mutations) => {
+    if (mutations.some((mutation) =>
+      mutation.type === 'attributes'
+        ? isTrackerMutation(mutation.target)
+        : isTrackerMutation(mutation.target) || Array.from(mutation.addedNodes).some(isTrackerMutation) || Array.from(mutation.removedNodes).some(isTrackerMutation),
+    )) queueRefresh()
+  })
   observer.observe(document.documentElement, {
     attributes: true,
     attributeFilter: [

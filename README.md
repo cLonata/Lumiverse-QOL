@@ -38,8 +38,18 @@ Silly Sim Tracker (upstream, untouched)
 Lumiverse-QOL does **not** modify the Silly Sim Tracker repository, installed
 source files, or private storage. Current upstream SimTracker assigns a fresh
 timestamped ID and appends every imported preset, so automatic upgrades are
-intentionally disabled until it offers a native replacement API. The fallback
-button downloads the bundled JSON and opens SimTracker's normal picker.
+intentionally user-triggered until it offers a native replacement API. There
+is no supported API to delete stale imported SimTracker presets, so
+Lumiverse-QOL does not use preset-deletion hacks. The fallback button downloads
+the bundled JSON and opens SimTracker's normal picker.
+
+For a transient source loss (for example, a frontend reload), the latest
+completed cLonata tracker mirror is retained in memory and in `sessionStorage`.
+The cache is keyed to the current chat, capped at 256 KB, and contains only the
+already-sanitized mirror HTML. A live SimTracker source always wins; malformed
+or unavailable cache data is ignored safely. Restored mirrors retain **Raw
+Data** and **Copy** support. The cache lasts only for the browser session and
+is never shared between chats.
 
 The tracker’s collapsed **Raw Data** section shows the parsed tracker payload:
 the complete `TrackerData` object SimTracker gives its Handlebars renderer as
