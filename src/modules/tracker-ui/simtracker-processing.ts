@@ -13,7 +13,10 @@ export interface SimTrackerProcessingDiagnostics extends SimTrackerProcessingSta
   pendingCandidates: number
   matchedPendingCount: number
   matchedByAttribute: number
+  matchedByInstallationId: number
+  matchedByManifestIdentifier: number
   matchedByFallback: number
+  learnedSimTrackerInstallationId: string | null
 }
 
 export interface SimTrackerProcessingObserver {
@@ -26,21 +29,29 @@ export interface SimTrackerProcessingObserver {
 const GENERATING_SELECTOR = '.sst-tracker-generating'
 const PENDING_SELECTOR = '.spindle-message-tag-pending'
 const SIMTRACKER_EXTENSION_ID = 'silly_sim_tracker'
+const SIMTRACKER_PENDING_TEXT = 'silly sim tracker is processing this part of the message...'
 const COMPLETION_GRACE_MS = 300
 
-type PendingMatch = 'attribute' | 'fallback' | null
+type PendingMatch = 'installation-id' | 'manifest-identifier' | 'fallback' | null
 
 const normalizedText = (element: HTMLElement): string =>
   (element.innerText || element.textContent || '').replace(/\s+/g, ' ').trim().toLowerCase()
 
-const classifySimTrackerPending = (element: HTMLElement): PendingMatch => {
+const isSimTrackerPendingText = (text: string): boolean => text === SIMTRACKER_PENDING_TEXT
+
+const classifySimTrackerPending = (
+  element: HTMLElement,
+  learnedSimTrackerInstallationId: string | null,
+  learnInstallationId: (installationId: string) => void,
+): PendingMatch => {
   const extensionId = element.getAttribute('data-spindle-extension-id')
-  if (extensionId !== null) return extensionId === SIMTRACKER_EXTENSION_ID ? 'attribute' : null
+  if (extensionId && extensionId === learnedSimTrackerInstallationId) return 'installation-id'
+  if (extensionId === SIMTRACKER_EXTENSION_ID) return 'manifest-identifier'
 
   const text = normalizedText(element)
-  return text.includes('silly sim tracker') && text.includes('processing this part of the message')
-    ? 'fallback'
-    : null
+  if (!isSimTrackerPendingText(text)) return null
+  if (extensionId) learnInstallationId(extensionId)
+  return 'fallback'
 }
 
 const isCurrentIndicator = (element: HTMLElement): boolean => {
@@ -63,15 +74,27 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
   const listeners = new Set<(state: SimTrackerProcessingState) => void>()
   const markedPendingNodes = new Set<HTMLElement>()
   let completionTimer: number | null = null
+  let learnedSimTrackerInstallationId: string | null = null
   let diagnostics: SimTrackerProcessingDiagnostics
 
   const evaluate = (): SimTrackerProcessingDiagnostics => {
     const pendingCandidates = Array.from(document.querySelectorAll<HTMLElement>(PENDING_SELECTOR))
     let matchedByAttribute = 0
+    let matchedByInstallationId = 0
+    let matchedByManifestIdentifier = 0
     let matchedByFallback = 0
     const matchedPending = pendingCandidates.filter((element) => {
-      const match = classifySimTrackerPending(element)
-      if (match === 'attribute') matchedByAttribute += 1
+      const match = classifySimTrackerPending(element, learnedSimTrackerInstallationId, (installationId) => {
+        learnedSimTrackerInstallationId = installationId
+      })
+      if (match === 'installation-id') {
+        matchedByAttribute += 1
+        matchedByInstallationId += 1
+      }
+      if (match === 'manifest-identifier') {
+        matchedByAttribute += 1
+        matchedByManifestIdentifier += 1
+      }
       if (match === 'fallback') matchedByFallback += 1
       if (match !== null) {
         element.classList.add('lqol-simtracker-pending')
@@ -94,7 +117,10 @@ export const createSimTrackerProcessingObserver = (): SimTrackerProcessingObserv
       pendingCandidates: pendingCandidates.length,
       matchedPendingCount: matchedPending.length,
       matchedByAttribute,
+      matchedByInstallationId,
+      matchedByManifestIdentifier,
       matchedByFallback,
+      learnedSimTrackerInstallationId,
     }
   }
 

@@ -153,6 +153,20 @@ export const trackerUiModule: QoLModule = {
     let positionFrame: number | null = null
     let lastCapturedRoot: HTMLElement | null = null
     let lastCapturedSignature: string | null = null
+    let lastResolvedCharacterName: string | null = null
+
+    const resolveToolbarCharacterName = (snapshot: SimTrackerSnapshot): string => {
+      const characterName =
+        cleanDisplayName(snapshot.characterName) ??
+        resolveAccessibleChatName() ??
+        resolveHeaderCharacterName() ??
+        resolveMessageAuthorName()
+      if (characterName) {
+        lastResolvedCharacterName = characterName
+        return characterName
+      }
+      return lastResolvedCharacterName ?? 'Tracker'
+    }
 
     const getRaw = (): string | null => content.querySelector<HTMLElement>('.clonata-qol-raw-pre')?.textContent ?? null
     const copyRaw = async (raw: string): Promise<boolean> => {
@@ -370,7 +384,7 @@ export const trackerUiModule: QoLModule = {
       const label = trackerButton.querySelector('.lqol-tracker-button-label')
       const icon = trackerButton.querySelector<HTMLElement>('.lqol-tracker-button-icon')
       const processingState = processing.getState()
-      const characterName = resolveActiveCharacterName(bridge.getSnapshot().characterName)
+      const characterName = resolveToolbarCharacterName(bridge.getSnapshot())
       if (processingState.active) {
         if (label && label.textContent !== 'Generating tracker...') label.textContent = 'Generating tracker...'
         icon?.classList.add('lqol-tracker-button-icon--processing')
