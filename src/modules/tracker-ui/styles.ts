@@ -47,7 +47,9 @@ export const trackerUiStyles = `
   .lqol-tracker-button {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    justify-content: center;
+    min-width: 0;
+    max-width: min(100%, 220px);
     min-height: 32px;
     padding: 0 10px;
     color: var(--lumiverse-text);
@@ -69,15 +71,18 @@ export const trackerUiStyles = `
     transform: translateY(1px);
   }
 
-  .lqol-tracker-button-icon {
-    color: var(--lumiverse-text-dim);
-    font-size: 16px;
-    line-height: 1;
+  .lqol-tracker-button-label {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    text-align: center;
   }
 
-  .lqol-tracker-button-icon--processing {
+  .lqol-tracker-button--processing::before {
+    content: '';
+    flex: 0 0 auto;
     width: 8px;
     height: 8px;
+    margin-right: 6px;
     border-radius: 50%;
     background: var(--lumiverse-primary, var(--lumiverse-accent, currentColor));
     box-shadow: 0 0 8px color-mix(in srgb, var(--lumiverse-primary, var(--lumiverse-accent, currentColor)) 55%, transparent);
@@ -91,7 +96,7 @@ export const trackerUiStyles = `
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .lqol-tracker-button-icon--processing { animation: none; }
+    .lqol-tracker-button--processing::before { animation: none; }
   }
 
   .sst-tracker-generating,
@@ -139,6 +144,47 @@ export const trackerUiStyles = `
   .lqol-tracker-content .clonata-qol-tracker {
     width: 100%;
     max-width: 100%;
+  }
+
+  /* The preset's location field is a scene summary. Its source CSS was
+     single-line/ellipsis, so scope normal wrapping to the popup mirror. */
+  .lqol-tracker-content .clonata-qol-location {
+    overflow: visible;
+    text-overflow: clip;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .lqol-tracker-content .clonata-qol-meters {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 4px;
+  }
+
+  .lqol-tracker-content .clonata-qol-meter {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+  }
+
+  .lqol-tracker-content .clonata-qol-meter-icon {
+    width: 15px;
+    height: 15px;
+    margin-bottom: 3px;
+    color: var(--lumiverse-text-muted, var(--lumiverse-text-dim));
+  }
+
+  .lqol-tracker-content .clonata-qol-meter-label {
+    overflow-wrap: anywhere;
+    font-size: 10px;
+    line-height: 1.15;
+  }
+
+  @media (max-width: 380px) {
+    .lqol-tracker-content .clonata-qol-meters {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+    }
   }
 
   @media (max-width: 600px) {

@@ -14,7 +14,6 @@ type TrackerAppMountOptions = Omit<SpindleAppMountOptions, 'position'> & {
   position: 'app-overlay'
 }
 
-const trackerIcon = '◇'
 const DEBUG_GLOBAL = '__LUMIVERSE_QOL_DEBUG__'
 const TRACKER_CACHE_PREFIX = 'lumiverse_qol:tracker-cache:'
 const TRACKER_CACHE_VERSION = 1
@@ -44,6 +43,37 @@ type TrackerDebugSnapshot = {
   mirrorHiddenBySourceClass: boolean
   usingCachedTracker: boolean
   cachedTrackerAvailable: boolean
+}
+
+type RelationshipMeter = 'Affection' | 'Desire' | 'Trust' | 'Contempt'
+
+const relationshipMeters: Record<string, RelationshipMeter> = {
+  AP: 'Affection', DP: 'Desire', TP: 'Trust', CP: 'Contempt',
+}
+
+const relationshipIconPaths: Record<RelationshipMeter, string[]> = {
+  Affection: ['M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z'],
+  Desire: ['M8.5 2c.5 2.5-1 4-2.5 5.5C4.5 9 4 11 4 13a8 8 0 0 0 16 0c0-3-1.5-5.5-4-7.5.5 3-1 5-2.5 6.5.5-3.5-1.5-6.5-5-10Z'],
+  Trust: ['M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3v8Z', 'm9 12 2 2 4-4'],
+  Contempt: ['m12 17 3-3m-6 0 3 3m-4-11h.01M16 6h.01M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z'],
+}
+
+const createRelationshipIcon = (meter: RelationshipMeter): SVGSVGElement => {
+  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
+  icon.classList.add('clonata-qol-meter-icon')
+  icon.setAttribute('viewBox', '0 0 24 24')
+  icon.setAttribute('fill', 'none')
+  icon.setAttribute('stroke', 'currentColor')
+  icon.setAttribute('stroke-width', '2')
+  icon.setAttribute('stroke-linecap', 'round')
+  icon.setAttribute('stroke-linejoin', 'round')
+  icon.setAttribute('aria-hidden', 'true')
+  relationshipIconPaths[meter].forEach((d) => {
+    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
+    path.setAttribute('d', d)
+    icon.appendChild(path)
+  })
+  return icon
 }
 
 const getCurrentChatKey = (): string => {
@@ -263,6 +293,17 @@ export const trackerUiModule: QoLModule = {
       })
     }
 
+    const enhanceRelationshipMeters = (root: HTMLElement) => {
+      root.querySelectorAll<HTMLElement>('.clonata-qol-meter').forEach((meter) => {
+        const label = meter.querySelector<HTMLElement>('.clonata-qol-meter-label')
+        if (!label) return
+        const relationshipMeter = relationshipMeters[label.textContent?.trim() ?? '']
+        if (!relationshipMeter) return
+        label.textContent = relationshipMeter
+        label.before(createRelationshipIcon(relationshipMeter))
+      })
+    }
+
     const debug = {
       getTrackerRaw: getRaw,
       getTrackerParsed: (): unknown | null => {
@@ -375,6 +416,7 @@ export const trackerUiModule: QoLModule = {
           usingCachedTracker = true
           title.hidden = true
           message.textContent = ''
+          enhanceRelationshipMeters(clone)
           content.replaceChildren(clone)
           addRawCopyButtons(clone)
           return
@@ -399,6 +441,7 @@ export const trackerUiModule: QoLModule = {
 
       title.hidden = snapshot.isClonataQolPreset
       message.textContent = ''
+      enhanceRelationshipMeters(clone)
       content.replaceChildren(clone)
       addRawCopyButtons(clone)
       usingCachedTracker = false
@@ -476,23 +519,20 @@ export const trackerUiModule: QoLModule = {
         trackerButton.setAttribute('aria-busy', 'false')
         trackerButton.setAttribute('aria-pressed', 'false')
         trackerButton.addEventListener('click', () => setOpen(!isOpen))
-        trackerButton.innerHTML = '<span class="lqol-tracker-button-icon" aria-hidden="true"></span><span class="lqol-tracker-button-label"></span>'
+        trackerButton.innerHTML = '<span class="lqol-tracker-button-label"></span>'
       }
 
       const label = trackerButton.querySelector('.lqol-tracker-button-label')
-      const icon = trackerButton.querySelector<HTMLElement>('.lqol-tracker-button-icon')
       const processingState = processing.getState()
       const characterName = resolveToolbarCharacterName(bridge.getSnapshot())
       if (processingState.active) {
         if (label && label.textContent !== 'Generating tracker...') label.textContent = 'Generating tracker...'
-        icon?.classList.add('lqol-tracker-button-icon--processing')
-        if (icon) icon.textContent = ''
+        trackerButton.classList.add('lqol-tracker-button--processing')
         trackerButton.setAttribute('aria-label', 'Generating tracker')
         trackerButton.setAttribute('aria-busy', 'true')
       } else {
         if (label && label.textContent !== characterName) label.textContent = characterName
-        icon?.classList.remove('lqol-tracker-button-icon--processing')
-        if (icon && icon.textContent !== trackerIcon) icon.textContent = trackerIcon
+        trackerButton.classList.remove('lqol-tracker-button--processing')
         trackerButton.setAttribute('aria-label', `Open ${characterName} tracker`)
         trackerButton.setAttribute('aria-busy', 'false')
       }
