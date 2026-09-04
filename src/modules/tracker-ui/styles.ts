@@ -146,15 +146,6 @@ export const trackerUiStyles = `
     max-width: 100%;
   }
 
-  /* The preset's location field is a scene summary. Its source CSS was
-     single-line/ellipsis, so scope normal wrapping to the popup mirror. */
-  .lqol-tracker-content .clonata-qol-location {
-    overflow: visible;
-    text-overflow: clip;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
   .lqol-tracker-content .clonata-qol-meters {
     grid-template-columns: repeat(4, minmax(0, 1fr));
     gap: 4px;
@@ -167,11 +158,11 @@ export const trackerUiStyles = `
     text-align: center;
   }
 
-  .lqol-tracker-content .clonata-qol-meter-icon {
-    width: 15px;
-    height: 15px;
+  .lqol-tracker-content .clonata-qol-meter-emoji {
+    display: block;
     margin-bottom: 3px;
-    color: var(--lumiverse-text-muted, var(--lumiverse-text-dim));
+    font-size: 15px;
+    line-height: 1;
   }
 
   .lqol-tracker-content .clonata-qol-meter-label {

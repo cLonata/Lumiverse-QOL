@@ -45,35 +45,20 @@ type TrackerDebugSnapshot = {
   cachedTrackerAvailable: boolean
 }
 
-type RelationshipMeter = 'Affection' | 'Desire' | 'Trust' | 'Contempt'
+type RelationshipMeter = {
+  label: string
+  emoji: string
+}
 
 const relationshipMeters: Record<string, RelationshipMeter> = {
-  AP: 'Affection', DP: 'Desire', TP: 'Trust', CP: 'Contempt',
-}
-
-const relationshipIconPaths: Record<RelationshipMeter, string[]> = {
-  Affection: ['M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78L12 21.23l8.84-8.84a5.5 5.5 0 0 0 0-7.78Z'],
-  Desire: ['M8.5 2c.5 2.5-1 4-2.5 5.5C4.5 9 4 11 4 13a8 8 0 0 0 16 0c0-3-1.5-5.5-4-7.5.5 3-1 5-2.5 6.5.5-3.5-1.5-6.5-5-10Z'],
-  Trust: ['M20 13c0 5-3.5 7.5-8 9-4.5-1.5-8-4-8-9V5l8-3 8 3v8Z', 'm9 12 2 2 4-4'],
-  Contempt: ['m12 17 3-3m-6 0 3 3m-4-11h.01M16 6h.01M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16Z'],
-}
-
-const createRelationshipIcon = (meter: RelationshipMeter): SVGSVGElement => {
-  const icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
-  icon.classList.add('clonata-qol-meter-icon')
-  icon.setAttribute('viewBox', '0 0 24 24')
-  icon.setAttribute('fill', 'none')
-  icon.setAttribute('stroke', 'currentColor')
-  icon.setAttribute('stroke-width', '2')
-  icon.setAttribute('stroke-linecap', 'round')
-  icon.setAttribute('stroke-linejoin', 'round')
-  icon.setAttribute('aria-hidden', 'true')
-  relationshipIconPaths[meter].forEach((d) => {
-    const path = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-    path.setAttribute('d', d)
-    icon.appendChild(path)
-  })
-  return icon
+  AP: { label: 'Affection', emoji: '❤️' },
+  DP: { label: 'Desire', emoji: '🤤' },
+  TP: { label: 'Trust', emoji: '🤝' },
+  CP: { label: 'Contempt', emoji: '😒' },
+  Affection: { label: 'Affection', emoji: '❤️' },
+  Desire: { label: 'Desire', emoji: '🤤' },
+  Trust: { label: 'Trust', emoji: '🤝' },
+  Contempt: { label: 'Contempt', emoji: '😒' },
 }
 
 const getCurrentChatKey = (): string => {
@@ -293,14 +278,22 @@ export const trackerUiModule: QoLModule = {
       })
     }
 
-    const enhanceRelationshipMeters = (root: HTMLElement) => {
+    const enhanceTrackerPresentation = (root: HTMLElement) => {
+      // r4 has only plot_momentum.physics, which combines location and
+      // positioning. Do not infer a location from that prose in the header.
+      root.querySelectorAll('.clonata-qol-header .clonata-qol-location').forEach((location) => location.remove())
       root.querySelectorAll<HTMLElement>('.clonata-qol-meter').forEach((meter) => {
         const label = meter.querySelector<HTMLElement>('.clonata-qol-meter-label')
         if (!label) return
         const relationshipMeter = relationshipMeters[label.textContent?.trim() ?? '']
         if (!relationshipMeter) return
-        label.textContent = relationshipMeter
-        label.before(createRelationshipIcon(relationshipMeter))
+        meter.querySelectorAll('.clonata-qol-meter-icon, .clonata-qol-meter-emoji').forEach((icon) => icon.remove())
+        label.textContent = relationshipMeter.label
+        const emoji = document.createElement('span')
+        emoji.className = 'clonata-qol-meter-emoji'
+        emoji.setAttribute('aria-hidden', 'true')
+        emoji.textContent = relationshipMeter.emoji
+        label.before(emoji)
       })
     }
 
@@ -416,7 +409,7 @@ export const trackerUiModule: QoLModule = {
           usingCachedTracker = true
           title.hidden = true
           message.textContent = ''
-          enhanceRelationshipMeters(clone)
+          enhanceTrackerPresentation(clone)
           content.replaceChildren(clone)
           addRawCopyButtons(clone)
           return
@@ -441,7 +434,7 @@ export const trackerUiModule: QoLModule = {
 
       title.hidden = snapshot.isClonataQolPreset
       message.textContent = ''
-      enhanceRelationshipMeters(clone)
+      enhanceTrackerPresentation(clone)
       content.replaceChildren(clone)
       addRawCopyButtons(clone)
       usingCachedTracker = false
