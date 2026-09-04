@@ -215,9 +215,21 @@ export const trackerUiModule: QoLModule = {
     let usingCachedTracker = false
     const rawCopyTimers = new Set<number>()
 
+    const resolveRenderedTrackerCharacterName = (): string | null => {
+      const characters = Array.from(content.querySelectorAll<HTMLElement>('[data-clonata-character="true"]'))
+      const activeCharacter = characters.find(
+        (character) => character.getAttribute('data-clonata-character-active') === 'true',
+      )
+      return cleanDisplayName(
+        (activeCharacter ?? characters[0])?.getAttribute('data-clonata-character-name'),
+      )
+    }
+
     const resolveToolbarCharacterName = (snapshot: SimTrackerSnapshot): string => {
       const characterName =
         cleanDisplayName(snapshot.characterName) ??
+        (usingCachedTracker ? cleanDisplayName(completedTracker?.characterName) : null) ??
+        resolveRenderedTrackerCharacterName() ??
         resolveAccessibleChatName() ??
         resolveHeaderCharacterName() ??
         resolveMessageAuthorName()
