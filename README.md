@@ -16,7 +16,7 @@ disposes them in reverse order when Lumiverse unloads the extension.
 
 ## Modules
 
-### Loom Preset Sync (v0.3.0)
+### Loom Preset Sync (v0.3.1)
 
 Install Fleuriste's native Loom preset first, retaining its `Fleuriste` name and
 `metadata.source.type = fleuriste`. Grant **presets** and **cors_proxy** in the
@@ -31,7 +31,7 @@ refresh an already-open editor. This is manual synchronization, with no polling
 of GitHub or semantic-version gate.
 
 Only `cLonata/Lumiverse-Fleuriste` and branches `main`/`staging` are allowlisted.
-The publisher must commit a compiled native schema-v1 artifact at:
+Fleuriste publishes compiled native schema-v1 artifacts at:
 
 - [Main Loom artifact](https://raw.githubusercontent.com/cLonata/Lumiverse-Fleuriste/main/dist/Fleuriste.loom.json)
 - [Staging Loom artifact](https://raw.githubusercontent.com/cLonata/Lumiverse-Fleuriste/staging/dist/Fleuriste.loom.json)
@@ -40,11 +40,11 @@ The documented companion path is `dist/Fleuriste.regex.json`; regex is **not**
 synchronized. Its compiler exports global scripts without safe preset ownership
 and reconciliation, so no regex APIs or permissions are used.
 
-**Publication check (2026-12-08):** GitHub listed only `main`, at
-`07f995ef64a3cab5253f1affc08f3b465c8f9b35`; its `dist` directory returned 404.
-Fleuriste's manifest/compiler confirm the paths above. Fleuriste maintainers
-must publish the compiled artifacts and create/publish `staging` before these
-updates can succeed. No sibling repository was changed.
+**Compatibility (v0.3.1):** newer Lumiverse builds reject frontend bundles that call
+`crypto.randomUUID` directly, which broke loading over HTTP/LAN. Loom Sync now uses
+the host's `ctx.uuid.v4()` for its request-correlation session id, falling back to
+`crypto.getRandomValues` on hosts without `frontend-uuid-v1`. Development types are
+pinned to `lumiverse-spindle-types@0.6.84`, matching the host.
 
 Downloads use public GitHub endpoints without credentials: resolve
 `https://api.github.com/repos/cLonata/Lumiverse-Fleuriste/commits/{branch}`, then
@@ -122,7 +122,7 @@ Tests mock Spindle/HTTP/storage and exercise identity, branches, same-version
 updates, preservation, concurrency, revisions, failures, UI lifecycle and release
 metadata. Typecheck/build and read-only validation of Fleuriste's local compiler
 output do not establish live browser layout or live Lumiverse behavior. A live
-smoke test remains necessary after Fleuriste publishes the required artifact.
+smoke test against a running Lumiverse remains necessary.
 
 Release notes: [CHANGELOG.md](CHANGELOG.md).
 

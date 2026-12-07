@@ -1,6 +1,6 @@
 {
   "name": "lumiverse-qol",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "scripts": {
     "build": "bun build src/frontend.ts --outfile dist/frontend.js --target browser && bun build src/backend.ts --outfile dist/backend.js --target bun",
@@ -8,7 +8,7 @@
     "test": "bun test"
   },
   "devDependencies": {
-    "lumiverse-spindle-types": "^0.1.0",
+    "lumiverse-spindle-types": "0.6.84",
     "typescript": "^5.0.0"
   }
 }

@@ -2,6 +2,11 @@ import type { QoLModule } from '../../shared/module'
 import { record } from './artifact'
 import { loomSyncStyles } from './styles'
 
+// Hosts without frontend-uuid-v1 lack ctx.uuid; correlation only needs uniqueness.
+function fallbackSession() {
+  return Array.from(globalThis.crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join('')
+}
+
 export const loomSyncModule: QoLModule = {
   setup(ctx) {
     // An unavailable optional native placement must not break tracker setup.
@@ -45,7 +50,7 @@ export const loomSyncModule: QoLModule = {
     const pending = new Map<string, { action: string; timer: ReturnType<typeof setTimeout> }>()
     const urls = new Set<string>()
     let disposed = false, busy = false, sequence = 0
-    const session = globalThis.crypto.randomUUID()
+    const session = ctx.uuid?.v4() ?? fallbackSession()
     function setBusy(value: boolean) {
       busy = value
       update.disabled = value; source.disabled = value; branch.disabled = value

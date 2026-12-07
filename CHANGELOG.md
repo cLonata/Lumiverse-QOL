@@ -1,5 +1,19 @@
 # Changelog
 
+### v0.3.1 — Lumiverse frontend capability compatibility
+
+**Fixed**
+
+- Extension failed to load on newer Lumiverse with "blocked frontend capabilities:
+  direct crypto.randomUUID API usage". Loom Sync's request session id now uses
+  `ctx.uuid.v4()` (fallback: `crypto.getRandomValues` when the host lacks `ctx.uuid`).
+- Updated `lumiverse-spindle-types` dev dependency to 0.6.84 so `ctx.uuid` is typed.
+- Added regression tests, including a scan of the built bundle for `randomUUID`.
+
+Request correlation, concurrency protection, revision checks, backups, identity
+binding, readback verification, tracker modules and bundled SimTracker revision 4
+are unchanged.
+
 ### v0.3.0 â€” Loom Preset Sync
 
 **Added**
@@ -25,8 +39,7 @@
 **Known limitations**
 
 - Requires an existing native Fleuriste installation and a compiled artifact
-  published on the selected branch. GitHub inspection on 2026-12-08 found only
-  `main`; `staging` and the published `dist` directory were absent.
+  published on the selected branch.
 - Regex synchronization is excluded; the independent export uses global scope
   without a safe preset-owned reconciliation contract.
 - Save/close Loom before updating and reopen it afterward. Native change events
