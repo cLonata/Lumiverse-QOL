@@ -1,4 +1,9 @@
+import { setupLoomSyncBackend } from './modules/loom-sync/backend'
+import type { SyncAPI } from './modules/loom-sync/types'
+
 declare const spindle: import('lumiverse-spindle-types').SpindleAPI
+
+setupLoomSyncBackend(spindle as unknown as SyncAPI)
 
 type ProvisionRecord = {
   simTrackerPresetName: string

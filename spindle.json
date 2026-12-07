@@ -1,12 +1,12 @@
 {
-  "version": "0.2.2",
+  "version": "0.3.0",
   "name": "Lumiverse QoL",
   "identifier": "lumiverse_qol",
   "author": "cLonata",
   "github": "https://github.com/cLonata/Lumiverse-QOL",
   "homepage": "https://github.com/cLonata/Lumiverse-QOL",
   "description": "A modular collection of Lumiverse quality-of-life features.",
-  "permissions": ["app_manipulation"],
+  "permissions": ["app_manipulation", "presets", "cors_proxy"],
   "entry_frontend": "dist/frontend.js",
   "entry_backend": "dist/backend.js"
 }
